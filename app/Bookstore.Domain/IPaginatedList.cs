@@ -1,0 +1,22 @@
+﻿using System.Collections.Generic;
+using System.Threading.Tasks;
+
+namespace Bookstore.Domain
+{
+    public interface IPaginatedList<T> : IList<T>
+    {
+        bool HasNextPage { get; }
+
+        bool HasPreviousPage { get; }
+
+        int PageIndex { get; }
+
+        int TotalPages { get; }
+
+        int TotalCount { get; }
+
+        Task PopulateAsync();
+
+        IEnumerable<int> GetPageList(int count);
+    }
+}
