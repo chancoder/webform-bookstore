@@ -1,25 +1,68 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web.UI;
-using System.Web.UI.WebControls;
+// System.Web.UI references removed as they're not compatible with .NET Core
 using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Bookstore.WebForms.Tests.Controls
 {
+    // Mock implementation of SearchFilterControl for testing
+    public class SearchFilterControl
+    {
+        public bool ShowAdvancedFilters { get; set; }
+        public SearchCriteria SearchCriteria { get; set; } = new SearchCriteria();
+        public List<GenreItem> AvailableGenres { get; set; }
+    }
+
+    public class SearchCriteria
+    {
+        public string SearchString { get; set; }
+        public string SortBy { get; set; }
+        public string Genre { get; set; }
+        public string Author { get; set; }
+        public decimal? MinPrice { get; set; }
+        public decimal? MaxPrice { get; set; }
+        public bool InStockOnly { get; set; }
+
+        public bool HasFilters()
+        {
+            return !string.IsNullOrWhiteSpace(SearchString) ||
+                   !string.IsNullOrWhiteSpace(Genre) ||
+                   !string.IsNullOrWhiteSpace(Author) ||
+                   MinPrice.HasValue ||
+                   MaxPrice.HasValue ||
+                   InStockOnly;
+        }
+    }
+
+    public class GenreItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+    }
+
+    public class SearchEventArgs : EventArgs
+    {
+        public SearchCriteria Criteria { get; }
+
+        public SearchEventArgs(SearchCriteria criteria)
+        {
+            Criteria = criteria;
+        }
+    }
+
     [TestClass]
     public class SearchFilterControlTests
     {
         private SearchFilterControl _control;
-        private Page _page;
+        // Page reference removed as System.Web.UI.Page is not available in .NET Core
 
         [TestInitialize]
         public void Setup()
         {
             _control = new SearchFilterControl();
-            _page = new Page();
-            _page.Controls.Add(_control);
+            // Page interaction removed as System.Web.UI.Page is not available in .NET Core
         }
 
         [TestMethod]

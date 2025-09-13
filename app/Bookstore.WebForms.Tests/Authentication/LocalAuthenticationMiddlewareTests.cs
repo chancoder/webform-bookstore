@@ -2,12 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading.Tasks;
-using System.Web;
 using Bookstore.Domain.Customers;
 using Bookstore.WebForms;
-using Microsoft.Owin;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.Owin;
+using Microsoft.AspNetCore.Http;
+using System.Web;
+using SystemWebHttpContext = System.Web.HttpContext;
+using AspNetCoreHttpContext = Microsoft.AspNetCore.Http.HttpContext;
+
 
 namespace Bookstore.WebForms.Tests.Authentication
 {
@@ -31,11 +35,11 @@ namespace Bookstore.WebForms.Tests.Authentication
         {
             // Arrange
             var mockContext = CreateMockOwinContext("/login.aspx", new Dictionary<string, string[]>());
-            var mockHttpContext = new Mock<HttpContextBase>();
+            var mockHttpContext = new Mock<System.Web.HttpContext>();
             var mockResponse = new Mock<HttpResponseBase>();
-            
+
             mockHttpContext.Setup(c => c.Response).Returns(mockResponse.Object);
-            HttpContext.Current = mockHttpContext.Object.ApplicationInstance.Context;
+            SystemWebHttpContext.Current = mockHttpContext.Object;
 
             _mockCustomerService.Setup(s => s.CreateOrUpdateCustomerAsync(It.IsAny<CreateOrUpdateCustomerDto>()))
                 .Returns(Task.CompletedTask);
@@ -57,13 +61,13 @@ namespace Bookstore.WebForms.Tests.Authentication
                 { "action", new[] { "logout" } }
             };
             var mockContext = CreateMockOwinContext("/login.aspx", queryParams);
-            var mockHttpContext = new Mock<HttpContextBase>();
+            var mockHttpContext = new Mock<HttpContext>();
             var mockResponse = new Mock<HttpResponseBase>();
             var mockRequest = new Mock<HttpRequestBase>();
-            
+
             mockHttpContext.Setup(c => c.Response).Returns(mockResponse.Object);
             mockHttpContext.Setup(c => c.Request).Returns(mockRequest.Object);
-            HttpContext.Current = mockHttpContext.Object.ApplicationInstance.Context;
+            SystemWebHttpContext.Current = mockHttpContext.Object;
 
             // Act
             await _middleware.Invoke(mockContext.Object);
@@ -77,14 +81,14 @@ namespace Bookstore.WebForms.Tests.Authentication
         {
             // Arrange
             var mockContext = CreateMockOwinContext("/some-page.aspx", new Dictionary<string, string[]>());
-            var mockHttpContext = new Mock<HttpContextBase>();
+            var mockHttpContext = new Mock<System.Web.HttpContext>();
             var mockRequest = new Mock<HttpRequestBase>();
             var mockCookies = new HttpCookieCollection();
             mockCookies.Add(new HttpCookie("LocalAuthentication", "authenticated"));
-            
+
             mockHttpContext.Setup(c => c.Request).Returns(mockRequest.Object);
             mockRequest.Setup(r => r.Cookies).Returns(mockCookies);
-            HttpContext.Current = mockHttpContext.Object.ApplicationInstance.Context;
+            SystemWebHttpContext.Current = mockHttpContext.Object.ApplicationInstance.Context;
 
             _mockCustomerService.Setup(s => s.CreateOrUpdateCustomerAsync(It.IsAny<CreateOrUpdateCustomerDto>()))
                 .Returns(Task.CompletedTask);
@@ -102,13 +106,13 @@ namespace Bookstore.WebForms.Tests.Authentication
         {
             // Arrange
             var mockContext = CreateMockOwinContext("/some-page.aspx", new Dictionary<string, string[]>());
-            var mockHttpContext = new Mock<HttpContextBase>();
+            var mockHttpContext = new Mock<System.Web.HttpContext>();
             var mockRequest = new Mock<HttpRequestBase>();
             var mockCookies = new HttpCookieCollection();
-            
+
             mockHttpContext.Setup(c => c.Request).Returns(mockRequest.Object);
             mockRequest.Setup(r => r.Cookies).Returns(mockCookies);
-            HttpContext.Current = mockHttpContext.Object.ApplicationInstance.Context;
+            SystemWebHttpContext.Current = mockHttpContext.Object.ApplicationInstance.Context;
 
             // Act
             await _middleware.Invoke(mockContext.Object);
@@ -157,7 +161,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             return GetEnumerator();
         }
 
-        public string[] GetValues(string key)
+        public IList<string> GetValues(string key)
         {
             return _values.ContainsKey(key) ? _values[key] : null;
         }
@@ -165,6 +169,11 @@ namespace Bookstore.WebForms.Tests.Authentication
         public bool ContainsKey(string key)
         {
             return _values.ContainsKey(key);
+        }
+
+        public string Get(string key)
+        {
+            return this[key];
         }
 
         public ICollection<string> Keys => _values.Keys;

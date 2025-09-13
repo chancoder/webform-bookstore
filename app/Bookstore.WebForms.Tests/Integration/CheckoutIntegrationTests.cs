@@ -11,9 +11,121 @@ using Bookstore.Domain.Orders;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using HttpContext = System.Web.HttpContext;
+
 
 namespace Bookstore.WebForms.Tests.Integration
 {
+    public class TestableCheckoutPage
+    {
+        public IAddressService AddressService { get; set; }
+        public IShoppingCartService ShoppingCartService { get; set; }
+        public IOrderService OrderService { get; set; }
+
+        public List<Domain.Addresses.Address> TestAddresses { get; set; }
+        public List<Domain.Carts.ShoppingCartItem> TestShoppingCartItems { get; set; }
+        public decimal TestTotal { get; set; }
+        public int TestSelectedAddressId { get; set; }
+        public bool TestErrorShown { get; set; }
+        public string TestErrorMessage { get; set; }
+
+        private HttpContextBase _httpContext;
+
+        public void SetHttpContext(HttpContextBase httpContext)
+        {
+            _httpContext = httpContext;
+        }
+
+        public void SetCurrentUserId(string userId)
+        {
+            CurrentUserId = userId;
+        }
+
+        public string CurrentUserId { get; private set; }
+
+        public async Task TestLoadCheckoutDataAsync()
+        {
+            var correlationId = _httpContext.Session["ShoppingCartCorrelationId"] as string;
+            var cart = await ShoppingCartService.GetShoppingCartAsync(correlationId);
+
+            if (cart == null)
+            {
+                _httpContext.Response.Redirect("~/ShoppingCart.aspx");
+                return;
+            }
+
+            TestAddresses = (await AddressService.GetAddressesAsync(CurrentUserId))?.ToList() ?? new List<Domain.Addresses.Address>();
+            TestShoppingCartItems = cart.GetShoppingCartItems(ShoppingCartItemFilter.IncludeOutOfStockItems).ToList();
+            TestTotal = cart.GetSubTotal(ShoppingCartItemFilter.ExcludeOutOfStockItems);
+
+            if (TestAddresses.Any())
+            {
+                TestSelectedAddressId = TestAddresses.FirstOrDefault(a => a.IsPrimary)?.Id ?? TestAddresses.First().Id;
+            }
+            else
+            {
+                TestSelectedAddressId = 0;
+            }
+        }
+
+        public async Task TestFinishOrder(int addressId)
+        {
+            try
+            {
+                var correlationId = _httpContext.Session["ShoppingCartCorrelationId"] as string;
+                var orderDto = new CreateOrderDto(CurrentUserId, correlationId, addressId);
+
+                var orderId = await OrderService.CreateOrderAsync(orderDto);
+                _httpContext.Response.Redirect($"~/CheckoutFinished.aspx?orderId={orderId}");
+            }
+            catch (Exception)
+            {
+                TestErrorShown = true;
+                TestErrorMessage = "An error occurred while processing your order. Please try again.";
+            }
+        }
+    }
+
+    public class TestableCheckoutFinishedPage
+    {
+        public IOrderService OrderService { get; set; }
+        public List<OrderItem> TestOrderItems { get; set; }
+
+        private HttpContextBase _httpContext;
+
+        public void SetHttpContext(HttpContextBase httpContext)
+        {
+            _httpContext = httpContext;
+        }
+
+        public void SetCurrentUserId(string userId)
+        {
+            CurrentUserId = userId;
+        }
+
+        public string CurrentUserId { get; private set; }
+
+        public async Task TestLoadOrderDetailsAsync()
+        {
+            var orderIdStr = _httpContext.Request.QueryString["orderId"];
+            if (int.TryParse(orderIdStr, out int orderId))
+            {
+                var order = await OrderService.GetOrderAsync(orderId);
+
+                if (order != null)
+                {
+                    if (order.CustomerId != CurrentUserId)
+                    {
+                        _httpContext.Response.Redirect("~/Unauthorized.aspx");
+                        return;
+                    }
+
+                    TestOrderItems = order.OrderItems.ToList();
+                }
+            }
+        }
+    }
     [TestClass]
     public class CheckoutIntegrationTests
     {
@@ -109,7 +221,7 @@ namespace Bookstore.WebForms.Tests.Integration
             // Verify checkout finished page loaded correctly
             Assert.IsNotNull(checkoutFinishedPage.TestOrderItems);
             Assert.AreEqual(2, checkoutFinishedPage.TestOrderItems.Count);
-            
+
             var firstItem = checkoutFinishedPage.TestOrderItems.First();
             Assert.AreEqual("Programming Book", firstItem.Bookname);
             Assert.AreEqual(15.99m, firstItem.Price);
@@ -240,31 +352,32 @@ namespace Bookstore.WebForms.Tests.Integration
 
         private List<Domain.Addresses.Address> CreateTestAddresses()
         {
-            return new List<Domain.Addresses.Address>
-            {
-                new Domain.Addresses.Address
-                {
-                    Id = 1,
-                    AddressLine1 = "123 Main St",
-                    AddressLine2 = "Apt 4B",
-                    City = "Test City",
-                    State = "TS",
-                    Country = "USA",
-                    ZipCode = "12345",
-                    IsPrimary = true
-                },
-                new Domain.Addresses.Address
-                {
-                    Id = 2,
-                    AddressLine1 = "456 Oak Ave",
-                    AddressLine2 = "",
-                    City = "Another City",
-                    State = "AC",
-                    Country = "USA",
-                    ZipCode = "67890",
-                    IsPrimary = false
-                }
-            };
+            // Using Moq to create test addresses since the constructor might be protected/private
+            var addresses = new List<Domain.Addresses.Address>();
+
+            var mockAddress1 = new Mock<Domain.Addresses.Address>(MockBehavior.Default);
+            mockAddress1.Setup(a => a.Id).Returns(1);
+            mockAddress1.Setup(a => a.AddressLine1).Returns("123 Main St");
+            mockAddress1.Setup(a => a.AddressLine2).Returns("Apt 4B");
+            mockAddress1.Setup(a => a.City).Returns("Test City");
+            mockAddress1.Setup(a => a.State).Returns("TS");
+            mockAddress1.Setup(a => a.Country).Returns("USA");
+            mockAddress1.Setup(a => a.ZipCode).Returns("12345");
+            mockAddress1.Setup(a => a.IsPrimary).Returns(true);
+            addresses.Add(mockAddress1.Object);
+
+            var mockAddress2 = new Mock<Domain.Addresses.Address>(MockBehavior.Default);
+            mockAddress2.Setup(a => a.Id).Returns(2);
+            mockAddress2.Setup(a => a.AddressLine1).Returns("456 Oak Ave");
+            mockAddress2.Setup(a => a.AddressLine2).Returns("");
+            mockAddress2.Setup(a => a.City).Returns("Another City");
+            mockAddress2.Setup(a => a.State).Returns("AC");
+            mockAddress2.Setup(a => a.Country).Returns("USA");
+            mockAddress2.Setup(a => a.ZipCode).Returns("67890");
+            mockAddress2.Setup(a => a.IsPrimary).Returns(false);
+            addresses.Add(mockAddress2.Object);
+
+            return addresses;
         }
 
         private Domain.Carts.ShoppingCart CreateTestShoppingCart()
@@ -296,7 +409,7 @@ namespace Bookstore.WebForms.Tests.Integration
 
             mockShoppingCart.Setup(sc => sc.GetShoppingCartItems(ShoppingCartItemFilter.IncludeOutOfStockItems))
                 .Returns(shoppingCartItems);
-            
+
             mockShoppingCart.Setup(sc => sc.GetSubTotal(ShoppingCartItemFilter.ExcludeOutOfStockItems))
                 .Returns(26.98m);
 

@@ -1,0 +1,269 @@
+@namespace Bookstore.WebForms.Components.Controls.SearchFilterControl
+
+@using Microsoft.Extensions.Logging
+@rendermode InteractiveServer
+
+<div class="search-filter-container">
+    <div class="row">
+        <div class="col-7">
+            <input type="text"
+                   class="form-control"
+                   placeholder="Search for books..."
+                   @bind="SearchTextBox" />
+        </div>
+
+        <div class="col-4">
+            <select class="form-select" @bind="SortByDropDown">
+                <option value="Name">Name</option>
+                <option value="PriceAsc">Price (ascending)</option>
+                <option value="PriceDesc">Price (descending)</option>
+                <option value="Author">Author</option>
+                <option value="Genre">Genre</option>
+            </select>
+        </div>
+
+        <div class="col-1">
+            <button class="btn btn-primary"
+                   @onclick="SearchButton_Click">
+                Search
+            </button>
+        </div>
+    </div>
+
+    <div class="advanced-filters mt-3" style="display: @(ShowAdvancedFilters ? "block" : "none")">
+        <div class="row">
+            <div class="col-md-3">
+                <label for="GenreDropDown" class="form-label">Genre:</label>
+                <select id="GenreDropDown" class="form-select" @bind="GenreDropDownValue">
+                    <option value="">All Genres</option>
+                    @foreach (var genre in _availableGenres)
+                    {
+                        <option value="@genre.Id">@genre.Name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label for="AuthorTextBox" class="form-label">Author:</label>
+                <input id="AuthorTextBox" type="text" class="form-control" placeholder="Author name" @bind="AuthorTextBox" />
+            </div>
+
+            <div class="col-md-3">
+                <label for="MinPriceTextBox" class="form-label">Min Price:</label>
+                <input id="MinPriceTextBox" type="number" class="form-control" step="0.01" @bind="MinPriceTextBox" />
+            </div>
+
+            <div class="col-md-3">
+                <label for="MaxPriceTextBox" class="form-label">Max Price:</label>
+                <input id="MaxPriceTextBox" type="number" class="form-control" step="0.01" @bind="MaxPriceTextBox" />
+            </div>
+        </div>
+
+        <div class="row mt-2">
+            <div class="col-md-3">
+                <div class="form-check">
+                    <input id="InStockOnlyCheckBox" type="checkbox" class="form-check-input" @bind="InStockOnlyCheckBox" />
+                    <label class="form-check-label" for="InStockOnlyCheckBox">In Stock Only</label>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <button class="btn btn-secondary"
+                       @onclick="ClearFiltersButton_Click">
+                    Clear Filters
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-2">
+        <button class="btn btn-link btn-sm"
+               @onclick="ToggleAdvancedButton_Click">
+            @(ShowAdvancedFilters ? "Hide Advanced Filters" : "Show Advanced Filters")
+        </button>
+    </div>
+</div>
+
+@code {
+    [Inject]
+    private ILogger<SearchFilterControl> Logger { get; set; }
+
+    [Parameter]
+    public EventCallback<SearchRequestedEventArgs> OnSearchRequested { get; set; }
+
+    [Parameter]
+    public EventCallback OnFiltersCleared { get; set; }
+
+    private string SearchTextBox { get; set; } = string.Empty;
+    private string SortByDropDown { get; set; } = "Name";
+    private string GenreDropDownValue { get; set; } = string.Empty;
+    private string AuthorTextBox { get; set; } = string.Empty;
+    private string MinPriceTextBox { get; set; } = string.Empty;
+    private string MaxPriceTextBox { get; set; } = string.Empty;
+    private bool InStockOnlyCheckBox { get; set; }
+
+    private bool ShowAdvancedFilters { get; set; }
+    private List<GenreItem> _availableGenres = new List<GenreItem>();
+
+    protected override void OnInitialized()
+    {
+        InitializeControl();
+    }
+
+    public SearchCriteria CurrentSearchCriteria
+    {
+        get
+        {
+            return new SearchCriteria
+            {
+                SearchString = SearchTextBox?.Trim(),
+                SortBy = SortByDropDown,
+                Genre = GenreDropDownValue,
+                Author = AuthorTextBox?.Trim(),
+                MinPrice = ParseDecimal(MinPriceTextBox),
+                MaxPrice = ParseDecimal(MaxPriceTextBox),
+                InStockOnly = InStockOnlyCheckBox
+            };
+        }
+        set
+        {
+            if (value != null)
+            {
+                SearchTextBox = value.SearchString ?? string.Empty;
+                SortByDropDown = value.SortBy ?? "Name";
+                GenreDropDownValue = value.Genre ?? string.Empty;
+                AuthorTextBox = value.Author ?? string.Empty;
+                MinPriceTextBox = value.MinPrice?.ToString("F2") ?? string.Empty;
+                MaxPriceTextBox = value.MaxPrice?.ToString("F2") ?? string.Empty;
+                InStockOnlyCheckBox = value.InStockOnly;
+            }
+        }
+    }
+
+    [Parameter]
+    public IEnumerable<GenreItem> AvailableGenres
+    {
+        get => _availableGenres;
+        set
+        {
+            _availableGenres.Clear();
+
+            if (value != null)
+            {
+                _availableGenres.AddRange(value);
+            }
+        }
+    }
+
+    private void InitializeControl()
+    {
+        // Set default sort option
+        SortByDropDown = "Name";
+    }
+
+    private async Task SearchButton_Click()
+    {
+        await OnSearchRequested.InvokeAsync(new SearchRequestedEventArgs(CurrentSearchCriteria.SearchString, CurrentSearchCriteria.SortBy));
+    }
+
+    private async Task ClearFiltersButton_Click()
+    {
+        ClearAllFilters();
+        await OnFiltersCleared.InvokeAsync(EventArgs.Empty);
+    }
+
+    private void ToggleAdvancedButton_Click()
+    {
+        ShowAdvancedFilters = !ShowAdvancedFilters;
+    }
+
+    private void ClearAllFilters()
+    {
+        SearchTextBox = string.Empty;
+        SortByDropDown = "Name";
+        GenreDropDownValue = string.Empty;
+        AuthorTextBox = string.Empty;
+        MinPriceTextBox = string.Empty;
+        MaxPriceTextBox = string.Empty;
+        InStockOnlyCheckBox = false;
+    }
+
+    private decimal? ParseDecimal(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        if (decimal.TryParse(value, out decimal result))
+            return result;
+
+        return null;
+    }
+
+    public void SetFocus()
+    {
+        // In Blazor, focusing elements requires JavaScript interop
+        // This would typically be implemented with JS Interop
+    }
+
+    public void SetSearchCriteria(string searchString, string sortBy)
+    {
+        SearchTextBox = searchString ?? string.Empty;
+        if (!string.IsNullOrEmpty(sortBy))
+        {
+            SortByDropDown = sortBy;
+        }
+    }
+
+    public class SearchCriteria
+    {
+        public string SearchString { get; set; }
+        public string SortBy { get; set; }
+        public string Genre { get; set; }
+        public string Author { get; set; }
+        public decimal? MinPrice { get; set; }
+        public decimal? MaxPrice { get; set; }
+        public bool InStockOnly { get; set; }
+
+        public bool HasFilters()
+        {
+            return !string.IsNullOrWhiteSpace(SearchString) ||
+                   !string.IsNullOrWhiteSpace(Genre) ||
+                   !string.IsNullOrWhiteSpace(Author) ||
+                   MinPrice.HasValue ||
+                   MaxPrice.HasValue ||
+                   InStockOnly;
+        }
+    }
+
+    public class GenreItem
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+    }
+
+    public class SearchEventArgs : EventArgs
+    {
+        public SearchCriteria Criteria { get; }
+
+        public SearchEventArgs(SearchCriteria criteria)
+        {
+            Criteria = criteria;
+        }
+    }
+
+    public class SearchRequestedEventArgs : EventArgs
+    {
+        public string SearchString { get; set; }
+        public string SortBy { get; set; }
+
+        public SearchRequestedEventArgs()
+        {
+        }
+
+        public SearchRequestedEventArgs(string searchString, string sortBy)
+        {
+            SearchString = searchString;
+            SortBy = sortBy;
+        }
+    }
+}

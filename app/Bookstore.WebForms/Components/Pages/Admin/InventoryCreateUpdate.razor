@@ -1,0 +1,456 @@
+@namespace Bookstore.WebForms.Components.Pages.Admin.InventoryCreateUpdate
+
+@page "/Admin/InventoryCreateUpdate"
+@page "/Admin/InventoryCreateUpdate/{BookId:int?}"
+@using Bookstore.Domain.Books
+@using Bookstore.Domain.ReferenceData
+@using Bookstore.WebForms.Models
+@using Microsoft.AspNetCore.Components.Forms
+@using System.Data.SqlClient
+@using Microsoft.Extensions.Logging
+@inject IBookService BookService
+@inject IReferenceDataService ReferenceDataService
+@inject NavigationManager NavigationManager
+@inject ILogger<InventoryCreateUpdate> Logger
+@inject IHttpContextAccessor HttpContextAccessor
+@rendermode InteractiveServer
+
+<div class="d-flex m-3">
+    <h5 class="me-auto">Create / Update Book</h5>
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger mx-3">
+        @errorMessage
+    </div>
+}
+
+@if (validationErrors.Any())
+{
+    <div class="alert alert-danger mx-3">
+        <ul>
+            @foreach (var error in validationErrors)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+<EditForm Model="@_viewModel" OnValidSubmit="SaveBook" id="BookForm" FormName="BookForm" enctype="multipart/form-data" novalidate>
+    <DataAnnotationsValidator />
+
+    <input type="hidden" @bind="_viewModel.Id" />
+
+    <div class="row justify-content-center">
+        <div class="col-4">
+            <div class="mb-3">
+                <label for="nameInput" class="form-label">Name</label>
+                <InputText id="nameInput" @bind-Value="_viewModel.Name" class="form-control" placeholder="Book name" />
+                <ValidationMessage For="@(() => _viewModel.Name)" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="authorInput" class="form-label">Author</label>
+                <InputText id="authorInput" @bind-Value="_viewModel.Author" class="form-control" placeholder="Author" />
+                <ValidationMessage For="@(() => _viewModel.Author)" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="isbnInput" class="form-label">ISBN</label>
+                <InputText id="isbnInput" @bind-Value="_viewModel.ISBN" class="form-control" placeholder="ISBN" />
+                <ValidationMessage For="@(() => _viewModel.ISBN)" class="text-danger" />
+            </div>
+
+            <div class="row">
+                <div class="col">
+                    <label for="priceInput" class="form-label">Price</label>
+                    <InputNumber id="priceInput" @bind-Value="_viewModel.Price" class="form-control" placeholder="Price" step="0.01" />
+                    <ValidationMessage For="@(() => _viewModel.Price)" class="text-danger" />
+                </div>
+
+                <div class="col">
+                    <label for="quantityInput" class="form-label">Quantity</label>
+                    <InputNumber id="quantityInput" @bind-Value="_viewModel.Quantity" class="form-control" placeholder="Quantity" />
+                    <ValidationMessage For="@(() => _viewModel.Quantity)" class="text-danger" />
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label for="yearInput" class="form-label">Year</label>
+                <InputNumber id="yearInput" @bind-Value="_viewModel.Year" class="form-control" placeholder="Publication Year" />
+                <ValidationMessage For="@(() => _viewModel.Year)" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="summaryInput" class="form-label">Summary</label>
+                <InputTextArea id="summaryInput" @bind-Value="_viewModel.Summary" class="form-control" rows="4" placeholder="Summary" />
+            </div>
+        </div>
+
+        <div class="col-4">
+            <div class="mb-3">
+                <label for="publisherDropDown" class="form-label">Publisher</label>
+                <div class="input-group">
+                    <select id="publisherDropDown" value="@_viewModel.SelectedPublisherId" @onchange="PublisherSelectionChanged" class="form-select">
+                        <option value="">Select the Publisher</option>
+                        @if (_viewModel.Publishers != null)
+                        {
+                            @foreach (var publisher in _viewModel.Publishers)
+                            {
+                                <option value="@publisher.Value">@publisher.Text</option>
+                            }
+                        }
+                    </select>
+                    <a href="/Admin/ReferenceData?type=Publisher" class="btn btn-outline-primary">Add</a>
+                </div>
+                @if (publisherValidationMessage != null)
+                {
+                    <div class="text-danger">@publisherValidationMessage</div>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label for="genreDropDown" class="form-label">Genre</label>
+                <div class="input-group">
+                    <select id="genreDropDown" value="@_viewModel.SelectedGenreId" @onchange="GenreSelectionChanged" class="form-select">
+                        <option value="">Select the Genre</option>
+                        @if (_viewModel.Genres != null)
+                        {
+                            @foreach (var genre in _viewModel.Genres)
+                            {
+                                <option value="@genre.Value">@genre.Text</option>
+                            }
+                        }
+                    </select>
+                    <a href="/Admin/ReferenceData?type=Genre" class="btn btn-outline-primary">Add</a>
+                </div>
+                @if (genreValidationMessage != null)
+                {
+                    <div class="text-danger">@genreValidationMessage</div>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label for="bookTypeDropDown" class="form-label">Book Type</label>
+                <div class="input-group">
+                    <select id="bookTypeDropDown" value="@_viewModel.SelectedBookTypeId" @onchange="BookTypeSelectionChanged" class="form-select">
+                        <option value="">Select the type</option>
+                        @if (_viewModel.BookTypes != null)
+                        {
+                            @foreach (var bookType in _viewModel.BookTypes)
+                            {
+                                <option value="@bookType.Value">@bookType.Text</option>
+                            }
+                        }
+                    </select>
+                    <a href="/Admin/ReferenceData?type=BookType" class="btn btn-outline-primary">Add</a>
+                </div>
+                @if (bookTypeValidationMessage != null)
+                {
+                    <div class="text-danger">@bookTypeValidationMessage</div>
+                }
+            </div>
+
+            <div class="mb-3">
+                <label for="conditionDropDown" class="form-label">Condition</label>
+                <div class="input-group">
+                    <select id="conditionDropDown" value="@_viewModel.SelectedConditionId" @onchange="ConditionSelectionChanged" class="form-select">
+                        <option value="">Select the condition</option>
+                        @if (_viewModel.BookConditions != null)
+                        {
+                            @foreach (var condition in _viewModel.BookConditions)
+                            {
+                                <option value="@condition.Value">@condition.Text</option>
+                            }
+                        }
+                    </select>
+                    <a href="/Admin/ReferenceData?type=Condition" class="btn btn-outline-primary">Add</a>
+                </div>
+                @if (conditionValidationMessage != null)
+                {
+                    <div class="text-danger">@conditionValidationMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-8">
+            <div class="mb-3">
+                <label for="coverImageUpload" class="form-label">Cover Image</label>
+                <InputFile id="coverImageUpload" OnChange="OnFileChange" class="form-control mb-3" accept=".png,.jpg,.jpeg" />
+                @if (!string.IsNullOrEmpty(coverImageError))
+                {
+                    <div class="text-danger">@coverImageError</div>
+                }
+                @if (!string.IsNullOrEmpty(_viewModel.CoverImageUrl) || imageDataUrl != null)
+                {
+                    <img src="@(imageDataUrl ?? _viewModel.CoverImageUrl)" class="img-thumbnail" alt="Cover Image" />
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-8 d-grid gap-2 d-md-block">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <a href="/Admin/Inventory" class="btn btn-secondary">Back</a>
+        </div>
+    </div>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? BookId { get; set; }
+
+    private InventoryCreateUpdateViewModel _viewModel = new();
+    private bool _isEditMode;
+    private string errorMessage;
+    private string coverImageError;
+    private List<string> validationErrors = new();
+    private string imageDataUrl;
+    private IBrowserFile coverImageFile;
+
+    // Validation messages
+    private string publisherValidationMessage;
+    private string genreValidationMessage;
+    private string bookTypeValidationMessage;
+    private string conditionValidationMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _isEditMode = BookId.HasValue && BookId.Value > 0;
+
+            await LoadReferenceDataAsync();
+
+            if (_isEditMode)
+            {
+                await LoadBookForEditAsync();
+            }
+            else
+            {
+                InitializeForCreate();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error initializing page");
+            errorMessage = "An error occurred while loading the page. Please try again.";
+        }
+    }
+
+    private async Task LoadReferenceDataAsync()
+    {
+        var referenceDataItems = await ReferenceDataService.GetAllReferenceDataAsync();
+        _viewModel = new InventoryCreateUpdateViewModel(referenceDataItems);
+    }
+
+    private async Task LoadBookForEditAsync()
+    {
+        var book = await BookService.GetBookAsync(BookId.Value);
+        if (book == null)
+        {
+            NavigationManager.NavigateTo("/Admin/Inventory");
+            return;
+        }
+
+        var referenceDataItems = await ReferenceDataService.GetAllReferenceDataAsync();
+        _viewModel = new InventoryCreateUpdateViewModel(referenceDataItems, book);
+    }
+
+    private void InitializeForCreate()
+    {
+        // _viewModel is already initialized with reference data
+        _viewModel.Quantity = 1; // Default quantity
+    }
+
+    private void PublisherSelectionChanged(ChangeEventArgs e)
+    {
+        publisherValidationMessage = null;
+        if (int.TryParse(e.Value?.ToString(), out int publisherId))
+        {
+            _viewModel.SelectedPublisherId = publisherId;
+        }
+        else
+        {
+            _viewModel.SelectedPublisherId = 0;
+        }
+    }
+
+    private void GenreSelectionChanged(ChangeEventArgs e)
+    {
+        genreValidationMessage = null;
+        if (int.TryParse(e.Value?.ToString(), out int genreId))
+        {
+            _viewModel.SelectedGenreId = genreId;
+        }
+        else
+        {
+            _viewModel.SelectedGenreId = 0;
+        }
+    }
+
+    private void BookTypeSelectionChanged(ChangeEventArgs e)
+    {
+        bookTypeValidationMessage = null;
+        if (int.TryParse(e.Value?.ToString(), out int bookTypeId))
+        {
+            _viewModel.SelectedBookTypeId = bookTypeId;
+        }
+        else
+        {
+            _viewModel.SelectedBookTypeId = 0;
+        }
+    }
+
+    private void ConditionSelectionChanged(ChangeEventArgs e)
+    {
+        conditionValidationMessage = null;
+        if (int.TryParse(e.Value?.ToString(), out int conditionId))
+        {
+            _viewModel.SelectedConditionId = conditionId;
+        }
+        else
+        {
+            _viewModel.SelectedConditionId = 0;
+        }
+    }
+
+    private async Task OnFileChange(InputFileChangeEventArgs e)
+    {
+        coverImageError = null;
+        coverImageFile = e.File;
+
+        // Preview the image
+        if (coverImageFile != null)
+        {
+            try
+            {
+                var format = "image/jpeg";
+                var resizedImage = await coverImageFile.RequestImageFileAsync(format, 300, 300);
+                var buffer = new byte[resizedImage.Size];
+                await resizedImage.OpenReadStream().ReadAsync(buffer);
+                imageDataUrl = $"data:{format};base64,{Convert.ToBase64String(buffer)}";
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Error processing image preview");
+                coverImageError = "Error processing the image. Please try another file.";
+            }
+        }
+    }
+
+    private async Task SaveBook()
+    {
+        validationErrors.Clear();
+        errorMessage = null;
+        coverImageError = null;
+
+        // Validate required fields
+        if (string.IsNullOrWhiteSpace(_viewModel.Name))
+            validationErrors.Add("Name is required");
+        if (string.IsNullOrWhiteSpace(_viewModel.Author))
+            validationErrors.Add("Author is required");
+        if (string.IsNullOrWhiteSpace(_viewModel.ISBN))
+            validationErrors.Add("ISBN is required");
+        if (_viewModel.Price <= 0)
+            validationErrors.Add("Price must be greater than 0");
+        if (_viewModel.Quantity < 0)
+            validationErrors.Add("Quantity cannot be negative");
+        if (_viewModel.Year > 0 && (_viewModel.Year < 1000 || _viewModel.Year > 2030))
+            validationErrors.Add("Year must be between 1000 and 2030");
+
+        // Validate dropdown selections
+        if (_viewModel.SelectedPublisherId <= 0)
+        {
+            validationErrors.Add("Publisher is required");
+            publisherValidationMessage = "Publisher is required";
+        }
+        if (_viewModel.SelectedGenreId <= 0)
+        {
+            validationErrors.Add("Genre is required");
+            genreValidationMessage = "Genre is required";
+        }
+        if (_viewModel.SelectedBookTypeId <= 0)
+        {
+            validationErrors.Add("Book Type is required");
+            bookTypeValidationMessage = "Book Type is required";
+        }
+        if (_viewModel.SelectedConditionId <= 0)
+        {
+            validationErrors.Add("Condition is required");
+            conditionValidationMessage = "Condition is required";
+        }
+
+        if (validationErrors.Any())
+            return;
+
+        try
+        {
+            BookResult result;
+            string successMessage;
+
+            if (_isEditMode)
+            {
+                var updateDto = new UpdateBookDto(
+                    _viewModel.Id,
+                    _viewModel.Name,
+                    _viewModel.Author,
+                    _viewModel.SelectedBookTypeId,
+                    _viewModel.SelectedConditionId,
+                    _viewModel.SelectedGenreId,
+                    _viewModel.SelectedPublisherId,
+                    _viewModel.Year,
+                    _viewModel.ISBN,
+                    _viewModel.Summary,
+                    _viewModel.Price,
+                    _viewModel.Quantity,
+                    coverImageFile?.OpenReadStream(),
+                    coverImageFile?.Name);
+
+                result = await BookService.UpdateAsync(updateDto);
+                successMessage = $"{_viewModel.Name} has been updated";
+            }
+            else
+            {
+                var createDto = new CreateBookDto(
+                    _viewModel.Name,
+                    _viewModel.Author,
+                    _viewModel.SelectedBookTypeId,
+                    _viewModel.SelectedConditionId,
+                    _viewModel.SelectedGenreId,
+                    _viewModel.SelectedPublisherId,
+                    _viewModel.Year,
+                    _viewModel.ISBN,
+                    _viewModel.Summary,
+                    _viewModel.Price,
+                    _viewModel.Quantity,
+                    coverImageFile?.OpenReadStream(),
+                    coverImageFile?.Name);
+
+                result = await BookService.AddAsync(createDto);
+                successMessage = $"{_viewModel.Name} has been added to inventory";
+            }
+
+            if (result.IsSuccess)
+            {
+                // Store success message in session
+                HttpContextAccessor.HttpContext.Session.SetString("InventoryMessage", successMessage);
+                NavigationManager.NavigateTo("/Admin/Inventory");
+            }
+            else
+            {
+                coverImageError = result.ErrorMessage;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving book");
+            errorMessage = "An error occurred while saving the book. Please try again.";
+        }
+    }
+}

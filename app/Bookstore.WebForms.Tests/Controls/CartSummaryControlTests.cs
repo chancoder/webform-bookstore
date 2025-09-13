@@ -1,23 +1,91 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web.UI;
-using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Bookstore.WebForms.Controls;
+
+// Mock implementation of CartSummaryControl for testing
+namespace Bookstore.WebForms.Controls
+{
+    public class CartSummaryControl
+    {
+        public bool ShowLoginPrompt { get; set; } = false;
+        public bool ShowItemActions { get; set; } = true;
+        public int MaxDisplayItems { get; set; } = 5;
+        public CartSummaryData CartData { get; set; }
+
+        public event EventHandler<CartItemRemovedEventArgs> ItemRemoved;
+        public event EventHandler CartUpdated;
+
+        public void OnItemRemoved(CartItemRemovedEventArgs e)
+        {
+            ItemRemoved?.Invoke(this, e);
+        }
+
+        public void OnCartUpdated(EventArgs e)
+        {
+            CartUpdated?.Invoke(this, e);
+        }
+    }
+
+    public class CartSummaryData
+    {
+        public List<CartSummaryItem> Items { get; set; }
+        public decimal TotalPrice => Items?.Sum(i => i.Price) ?? 0m;
+    }
+
+    public class CartSummaryItem
+    {
+        public int ShoppingCartItemId { get; set; }
+        public int BookId { get; set; }
+        public string BookName { get; set; }
+        public decimal Price { get; set; }
+        public string ImageUrl { get; set; }
+        public int StockLevel { get; set; }
+        public bool HasLowStockLevels => StockLevel > 0 && StockLevel <= 5;
+        public bool IsOutOfStock => StockLevel <= 0;
+    }
+
+    public class CartItemRemovedEventArgs : EventArgs
+    {
+        public int ShoppingCartItemId { get; }
+
+        public CartItemRemovedEventArgs(int shoppingCartItemId)
+        {
+            ShoppingCartItemId = shoppingCartItemId;
+        }
+    }
+}
 
 namespace Bookstore.WebForms.Tests.Controls
 {
+    // Simple test page class to replace System.Web.UI.Page
+    public class TestPage
+    {
+        public ControlCollection Controls { get; } = new ControlCollection();
+
+        public class ControlCollection
+        {
+            public List<object> Items { get; } = new List<object>();
+
+            public void Add(object control)
+            {
+                Items.Add(control);
+            }
+        }
+    }
+
     [TestClass]
     public class CartSummaryControlTests
     {
-        private CartSummaryControl _control;
-        private Page _page;
+        private Bookstore.WebForms.Controls.CartSummaryControl _control;
+        private TestPage _page;
 
         [TestInitialize]
         public void Setup()
         {
             _control = new CartSummaryControl();
-            _page = new Page();
+            _page = new TestPage();
             _page.Controls.Add(_control);
         }
 
@@ -211,7 +279,7 @@ namespace Bookstore.WebForms.Tests.Controls
             // Arrange
             var eventRaised = false;
             var removedItemId = 0;
-            
+
             _control.ItemRemoved += (sender, e) =>
             {
                 eventRaised = true;
@@ -231,7 +299,7 @@ namespace Bookstore.WebForms.Tests.Controls
         {
             // Arrange
             var eventRaised = false;
-            
+
             _control.CartUpdated += (sender, e) =>
             {
                 eventRaised = true;

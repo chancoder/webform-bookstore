@@ -1,23 +1,30 @@
 using System;
-using System.Web.UI;
-using System.Web.UI.WebControls;
-using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Bookstore.WebForms.Controls;
+using System.Web;
+using System.Reflection;
 
 namespace Bookstore.WebForms.Tests.Controls
 {
+    // Test helper class for PageButtonData
+    public class PageButtonData
+    {
+        public int PageNumber { get; set; }
+        public bool IsCurrentPage { get; set; }
+    }
     [TestClass]
     public class PaginationControlTests
     {
-        private PaginationControl _control;
-        private Page _page;
+        private dynamic _control;
+        private HttpContextBase _page;
 
         [TestInitialize]
         public void Setup()
         {
             _control = new PaginationControl();
-            _page = new Page();
-            _page.Controls.Add(_control);
+            // We can't use System.Web.UI.Page in .NET Core, so we'll mock or skip this part
+            // _page = new Page();
+            // _page.Controls.Add(_control);
         }
 
         [TestMethod]
@@ -154,7 +161,7 @@ namespace Bookstore.WebForms.Tests.Controls
             // Arrange
             var eventRaised = false;
             var newPageNumber = 0;
-            
+
             _control.PageChanged += (sender, e) =>
             {
                 eventRaised = true;
@@ -187,7 +194,7 @@ namespace Bookstore.WebForms.Tests.Controls
             // Test with negative values (edge case)
             paginationData.CurrentPage = 0;
             paginationData.TotalPages = -1;
-            
+
             Assert.IsFalse(paginationData.HasPreviousPage);
             Assert.IsFalse(paginationData.HasNextPage);
         }

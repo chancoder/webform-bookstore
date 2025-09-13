@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Web;
-using System.Web.UI.WebControls;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Bookstore.Domain;
 using Bookstore.Domain.Books;
 using Bookstore.Domain.ReferenceData;
@@ -14,10 +14,10 @@ namespace Bookstore.WebForms.Models
     public class InventoryIndexViewModel : PaginatedViewModel<InventoryIndexListItemViewModel>
     {
         public BookFilters Filters { get; set; } = new BookFilters();
-        public List<ListItem> Publishers { get; set; } = new List<ListItem>();
-        public List<ListItem> BookTypes { get; set; } = new List<ListItem>();
-        public List<ListItem> Genres { get; set; } = new List<ListItem>();
-        public List<ListItem> BookConditions { get; set; } = new List<ListItem>();
+        public List<SelectListItem> Publishers { get; set; } = new List<SelectListItem>();
+        public List<SelectListItem> BookTypes { get; set; } = new List<SelectListItem>();
+        public List<SelectListItem> Genres { get; set; } = new List<SelectListItem>();
+        public List<SelectListItem> BookConditions { get; set; } = new List<SelectListItem>();
 
         public InventoryIndexViewModel() { }
 
@@ -49,25 +49,25 @@ namespace Bookstore.WebForms.Models
             TotalPages = books.TotalPages;
             TotalItems = books.TotalCount;
 
-            // Convert reference data to ListItems for WebForms dropdowns
+            // Convert reference data to SelectListItems for dropdowns
             BookConditions = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Condition)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
-            
+
             BookTypes = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.BookType)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
-            
+
             Genres = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Genre)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
-            
+
             Publishers = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Publisher)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
         }
     }
@@ -162,26 +162,26 @@ namespace Bookstore.WebForms.Models
         [Required]
         public string ISBN { get; set; }
 
-        public List<ListItem> Publishers { get; set; } = new List<ListItem>();
-        
+        public List<SelectListItem> Publishers { get; set; } = new List<SelectListItem>();
+
         [Required]
         [DisplayName("Publisher")]
         public int SelectedPublisherId { get; set; }
 
-        public List<ListItem> BookTypes { get; set; } = new List<ListItem>();
+        public List<SelectListItem> BookTypes { get; set; } = new List<SelectListItem>();
 
         [Required]
         [DisplayName("Book Type")]
         public int SelectedBookTypeId { get; set; }
 
-        public List<ListItem> Genres { get; set; } = new List<ListItem>();
-       
+        public List<SelectListItem> Genres { get; set; } = new List<SelectListItem>();
+
         [Required]
         [DisplayName("Genre")]
         public int SelectedGenreId { get; set; }
 
-        public List<ListItem> BookConditions { get; set; } = new List<ListItem>();
-        
+        public List<SelectListItem> BookConditions { get; set; } = new List<SelectListItem>();
+
         [Required]
         [DisplayName("Condition")]
         public int SelectedConditionId { get; set; }
@@ -194,7 +194,7 @@ namespace Bookstore.WebForms.Models
 
         [DisplayName("Cover image")]
         public HttpPostedFile CoverImage { get; set; }
-        
+
         public string CoverImageUrl { get; set; }
 
         public string Summary { get; set; }
@@ -203,22 +203,22 @@ namespace Bookstore.WebForms.Models
         {
             BookConditions = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Condition)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
 
             BookTypes = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.BookType)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
 
             Genres = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Genre)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
 
             Publishers = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Publisher)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem { Text = x.Text, Value = x.Id.ToString() })
                 .ToList();
         }
     }

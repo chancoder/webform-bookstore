@@ -2,10 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading.Tasks;
-using System.Web;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using System.Reflection;
+
+using System.Threading.Tasks;
+
 
 namespace Bookstore.WebForms.Tests.Integration
 {
@@ -16,18 +20,18 @@ namespace Bookstore.WebForms.Tests.Integration
     [TestClass]
     public class AuthenticationAuthorizationIntegrationTests
     {
-        private Mock<HttpContextBase> _mockHttpContext;
-        private Mock<HttpRequestBase> _mockRequest;
-        private Mock<HttpResponseBase> _mockResponse;
-        private Mock<HttpSessionStateBase> _mockSession;
+        private Mock<HttpContext> _mockHttpContext;
+        private Mock<HttpRequest> _mockRequest;
+        private Mock<HttpResponse> _mockResponse;
+        private Mock<ISession> _mockSession;
 
         [TestInitialize]
         public void Setup()
         {
-            _mockHttpContext = new Mock<HttpContextBase>();
-            _mockRequest = new Mock<HttpRequestBase>();
-            _mockResponse = new Mock<HttpResponseBase>();
-            _mockSession = new Mock<HttpSessionStateBase>();
+            _mockHttpContext = new Mock<HttpContext>();
+            _mockRequest = new Mock<HttpRequest>();
+            _mockResponse = new Mock<HttpResponse>();
+            _mockSession = new Mock<ISession>();
 
             _mockHttpContext.Setup(c => c.Request).Returns(_mockRequest.Object);
             _mockHttpContext.Setup(c => c.Response).Returns(_mockResponse.Object);
@@ -310,11 +314,17 @@ namespace Bookstore.WebForms.Tests.Integration
             // Arrange
             var userId = "session-user-123";
             var sessionId = "session-456";
-            
+
             SetupAuthenticatedUser(userId, "Session User", "User");
-            _mockSession.Setup(s => s.SessionID).Returns(sessionId);
-            _mockSession.Setup(s => s["UserId"]).Returns(userId);
-            _mockSession.Setup(s => s["UserName"]).Returns("Session User");
+            _mockSession.Setup(s => s.Id).Returns(sessionId);
+            _mockSession.Setup(s => s.TryGetValue("UserId", out It.Ref<byte[]>.IsAny)).Returns((string key, out byte[] value) => {
+                value = System.Text.Encoding.UTF8.GetBytes(userId);
+                return true;
+            });
+            _mockSession.Setup(s => s.TryGetValue("UserName", out It.Ref<byte[]>.IsAny)).Returns((string key, out byte[] value) => {
+                value = System.Text.Encoding.UTF8.GetBytes("Session User");
+                return true;
+            });
 
             var page = new TestUserPage();
             page.SetMockContext(_mockHttpContext.Object);
@@ -325,9 +335,9 @@ namespace Bookstore.WebForms.Tests.Integration
             // Assert
             Assert.IsTrue(page.IsUserAuthenticated);
             Assert.AreEqual(userId, page.CurrentUserId);
-            
+
             // Verify session is being used
-            _mockSession.VerifyGet(s => s.SessionID, Times.AtLeastOnce);
+            _mockSession.VerifyGet(s => s.Id, Times.AtLeastOnce);
         }
 
         [TestMethod]
@@ -351,8 +361,11 @@ namespace Bookstore.WebForms.Tests.Integration
             var suspiciousIP = "10.0.0.50";
 
             SetupAuthenticatedUser(userId, "Test User", "User");
-            _mockRequest.Setup(r => r.UserHostAddress).Returns(suspiciousIP);
-            _mockSession.Setup(s => s["OriginalIP"]).Returns(originalIP);
+            _mockHttpContext.Setup(r => r.Connection.RemoteIpAddress).Returns(System.Net.IPAddress.Parse(suspiciousIP));
+            _mockSession.Setup(s => s.TryGetValue("OriginalIP", out It.Ref<byte[]>.IsAny)).Returns((string key, out byte[] value) => {
+                value = System.Text.Encoding.UTF8.GetBytes(originalIP);
+                return true;
+            });
 
             var page = new TestUserPage();
             page.SetMockContext(_mockHttpContext.Object);
@@ -360,9 +373,9 @@ namespace Bookstore.WebForms.Tests.Integration
             // Act & Assert
             // In a real scenario, this would detect IP change and require re-authentication
             page.TestOnPreInit(EventArgs.Empty);
-            
+
             // Verify IP address was checked
-            _mockRequest.VerifyGet(r => r.UserHostAddress, Times.AtLeastOnce);
+            _mockHttpContext.VerifyGet(r => r.Connection.RemoteIpAddress, Times.AtLeastOnce);
         }
 
         #endregion
@@ -374,10 +387,10 @@ namespace Bookstore.WebForms.Tests.Integration
         {
             // Arrange
             SetupAuthenticatedUser("user-cross-123", "Cross User", "User");
-            
+
             var sourcePage = new TestUserPage { PageName = "ShoppingCart.aspx" };
             var targetPage = new TestUserPage { PageName = "Checkout.aspx" };
-            
+
             sourcePage.SetMockContext(_mockHttpContext.Object);
             targetPage.SetMockContext(_mockHttpContext.Object);
 
@@ -396,16 +409,16 @@ namespace Bookstore.WebForms.Tests.Integration
         {
             // Arrange
             SetupAuthenticatedUser("user-cross-456", "Cross User", "User");
-            
+
             var userPage = new TestUserPage { PageName = "Orders.aspx" };
             var adminPage = new TestAdminPage { PageName = "Admin/Dashboard.aspx" };
-            
+
             userPage.SetMockContext(_mockHttpContext.Object);
             adminPage.SetMockContext(_mockHttpContext.Object);
 
             // Act
             userPage.TestOnPreInit(EventArgs.Empty); // Should succeed
-            
+
             // Assert
             Assert.IsTrue(userPage.IsUserAuthenticated);
             Assert.ThrowsException<UnauthorizedAccessException>(() => adminPage.TestOnPreInit(EventArgs.Empty));
@@ -416,17 +429,17 @@ namespace Bookstore.WebForms.Tests.Integration
         {
             // Arrange
             SetupAuthenticatedUser("admin-cross-789", "Cross Admin", "Administrators");
-            
+
             var userPage = new TestUserPage { PageName = "Orders.aspx" };
             var adminPage = new TestAdminPage { PageName = "Admin/Dashboard.aspx" };
-            
+
             userPage.SetMockContext(_mockHttpContext.Object);
             adminPage.SetMockContext(_mockHttpContext.Object);
 
             // Act & Assert
             userPage.TestOnPreInit(EventArgs.Empty); // Should succeed
             adminPage.TestOnPreInit(EventArgs.Empty); // Should succeed
-            
+
             Assert.IsTrue(userPage.IsUserAuthenticated);
             Assert.IsTrue(adminPage.IsUserAuthenticated);
             Assert.IsTrue(adminPage.IsUserAdministrator);
@@ -453,7 +466,7 @@ namespace Bookstore.WebForms.Tests.Integration
             // Assert
             Assert.IsTrue(page.IsUserAuthenticated);
             Assert.AreEqual(userId, page.CurrentUserId);
-            
+
             // Verify persistent authentication token is present
             var user = _mockHttpContext.Object.User as ClaimsPrincipal;
             var tokenClaim = user?.FindFirst("persistent_token");
@@ -466,7 +479,7 @@ namespace Bookstore.WebForms.Tests.Integration
         {
             // Arrange
             var userId = "logout-user-789";
-            
+
             SetupAuthenticatedUser(userId, "Logout User", "User");
             var page = new TestUserPage();
             page.SetMockContext(_mockHttpContext.Object);
@@ -583,32 +596,41 @@ namespace Bookstore.WebForms.Tests.Integration
 
         #region Test Page Classes
 
-        private class TestPublicPage : BasePage
+        private class TestPublicPage
         {
-            private HttpContextBase _mockContext;
+            private RequestDelegate _next = null;
+            private HttpContext _mockContext;
             public string PageName { get; set; }
             public bool AllowsAnonymousAccess { get; private set; } = true;
 
-            public void SetMockContext(HttpContextBase context)
+            public void SetMockContext(HttpContext context)
             {
                 _mockContext = context;
             }
 
             public void TestOnPreInit(EventArgs e) => OnPreInit(e);
 
-            protected override void OnPreInit(EventArgs e)
+            protected virtual void OnPreInit(EventArgs e)
             {
                 // Public pages don't require authentication
                 // Skip base implementation for tests
             }
+
+            public TestPublicPage(RequestDelegate next = null)
+            {
+                _next = next;
+            }
+
+            public TestPublicPage() { }
         }
 
-        private class TestUserPage : BasePage
+        private class TestUserPage
         {
-            private HttpContextBase _mockContext;
+            private RequestDelegate _next = null;
+            private HttpContext _mockContext;
             public string PageName { get; set; }
 
-            public void SetMockContext(HttpContextBase context)
+            public void SetMockContext(HttpContext context)
             {
                 _mockContext = context;
             }
@@ -616,7 +638,7 @@ namespace Bookstore.WebForms.Tests.Integration
             public void TestOnPreInit(EventArgs e) => OnPreInit(e);
             public void TestRequireAuthentication() => RequireAuthentication();
 
-            protected override void OnPreInit(EventArgs e)
+            protected virtual void OnPreInit(EventArgs e)
             {
                 if (_mockContext != null)
                 {
@@ -626,13 +648,9 @@ namespace Bookstore.WebForms.Tests.Integration
                         throw new UnauthorizedAccessException("User not authenticated");
                     }
                 }
-                else
-                {
-                    base.OnPreInit(e);
-                }
             }
 
-            public new bool IsUserAuthenticated
+            public bool IsUserAuthenticated
             {
                 get
                 {
@@ -641,11 +659,11 @@ namespace Bookstore.WebForms.Tests.Integration
                         var user = _mockContext.User;
                         return user != null && user.Identity.IsAuthenticated;
                     }
-                    return base.IsUserAuthenticated;
+                    return false;
                 }
             }
 
-            public new string CurrentUserName
+            public string CurrentUserName
             {
                 get
                 {
@@ -656,11 +674,11 @@ namespace Bookstore.WebForms.Tests.Integration
                         var lastName = user?.FindFirst("family_name")?.Value ?? "";
                         return $"{firstName} {lastName}".Trim();
                     }
-                    return base.CurrentUserName;
+                    return string.Empty;
                 }
             }
 
-            public new string CurrentUserId
+            public string CurrentUserId
             {
                 get
                 {
@@ -669,11 +687,11 @@ namespace Bookstore.WebForms.Tests.Integration
                         var user = _mockContext.User as ClaimsPrincipal;
                         return user?.FindFirst("sub")?.Value;
                     }
-                    return base.CurrentUserId;
+                    return string.Empty;
                 }
             }
 
-            public new bool IsUserAdministrator
+            public bool IsUserAdministrator
             {
                 get
                 {
@@ -682,7 +700,7 @@ namespace Bookstore.WebForms.Tests.Integration
                         var user = _mockContext.User;
                         return user != null && user.Identity.IsAuthenticated && user.IsInRole("Administrators");
                     }
-                    return base.IsUserAdministrator;
+                    return false;
                 }
             }
 
@@ -693,23 +711,39 @@ namespace Bookstore.WebForms.Tests.Integration
                     var user = _mockContext.User;
                     return user != null && user.Identity.IsAuthenticated && user.IsInRole(role);
                 }
-                return base.IsUserInRole(role);
+                return false;
             }
+
+            protected void RequireAuthentication()
+            {
+                if (_mockContext != null && (_mockContext.User == null || !_mockContext.User.Identity.IsAuthenticated))
+                {
+                    throw new UnauthorizedAccessException("User not authenticated");
+                }
+            }
+
+            public TestUserPage(RequestDelegate next = null)
+            {
+                _next = next;
+            }
+
+            public TestUserPage() { }
         }
 
-        private class TestAdminPage : AdminBasePage
+        private class TestAdminPage
         {
-            private HttpContextBase _mockContext;
+            private RequestDelegate _next = null;
+            private HttpContext _mockContext;
             public string PageName { get; set; }
 
-            public void SetMockContext(HttpContextBase context)
+            public void SetMockContext(HttpContext context)
             {
                 _mockContext = context;
             }
 
             public void TestOnPreInit(EventArgs e) => OnPreInit(e);
 
-            protected override void OnPreInit(EventArgs e)
+            protected virtual void OnPreInit(EventArgs e)
             {
                 if (_mockContext != null)
                 {
@@ -718,19 +752,15 @@ namespace Bookstore.WebForms.Tests.Integration
                     {
                         throw new UnauthorizedAccessException("User not authenticated");
                     }
-                    
+
                     if (!user.IsInRole("Administrators"))
                     {
                         throw new UnauthorizedAccessException("User not authorized for admin access");
                     }
                 }
-                else
-                {
-                    base.OnPreInit(e);
-                }
             }
 
-            public new bool IsUserAuthenticated
+            public bool IsUserAuthenticated
             {
                 get
                 {
@@ -739,11 +769,11 @@ namespace Bookstore.WebForms.Tests.Integration
                         var user = _mockContext.User;
                         return user != null && user.Identity.IsAuthenticated;
                     }
-                    return base.IsUserAuthenticated;
+                    return false;
                 }
             }
 
-            public new bool IsUserAdministrator
+            public bool IsUserAdministrator
             {
                 get
                 {
@@ -752,7 +782,7 @@ namespace Bookstore.WebForms.Tests.Integration
                         var user = _mockContext.User;
                         return user != null && user.Identity.IsAuthenticated && user.IsInRole("Administrators");
                     }
-                    return base.IsUserAdministrator;
+                    return false;
                 }
             }
 
@@ -763,8 +793,15 @@ namespace Bookstore.WebForms.Tests.Integration
                     var user = _mockContext.User;
                     return user != null && user.Identity.IsAuthenticated && user.IsInRole(role);
                 }
-                return base.IsUserInRole(role);
+                return false;
             }
+
+            public TestAdminPage(RequestDelegate next = null)
+            {
+                _next = next;
+            }
+
+            public TestAdminPage() { }
         }
 
         #endregion

@@ -1,0 +1,147 @@
+@namespace Bookstore.WebForms.Components.Controls.BookListControl
+
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using Microsoft.Extensions.Logging
+@rendermode InteractiveServer
+
+<div class="book-list-container">
+    @if (Books != null && Books.Any())
+    {
+        <div class="row justify-content-center">
+            @foreach (var book in Books)
+            {
+                <div class="col-lg-3 col-md-6">
+                    <div class="item text-center">
+                        <a href="@GetBookDetailsUrl(book.BookId)">
+                            <img src="@book.CoverImageUrl" 
+                                 alt="Book Cover" 
+                                 class="book_image" 
+                                 onerror="this.onerror=null;this.src='/Content/images/default_c.jpg';" />
+                        </a>
+                        
+                        <p class="book-title">
+                            @book.BookName
+                        </p>
+                        
+                        <div class="book-price">
+                            @if (book.IsInStock && ShowPricing)
+                            {
+                                <h6><span class="price">$@book.BookPrice.ToString("F2")</span></h6>
+                            }
+                            @if (!book.IsInStock && ShowPricing)
+                            {
+                                <h6 class="text-danger">Out Of Stock</h6>
+                            }
+                            @if (book.HasLowStockLevels && book.IsInStock && ShowStockStatus)
+                            {
+                                <p class="text-warning"><small>Low Stock</small></p>
+                            }
+                        </div>
+                        
+                        <div class="hover">
+                            <a href="@GetBookDetailsUrl(book.BookId)">
+                                <span><i class="bi bi-arrow-right"></i></span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="no-results">
+            <h3>No books found.</h3>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject]
+    private ILogger<BookListControl> Logger { get; set; }
+
+    public enum DisplayMode
+    {
+        Grid,
+        List
+    }
+
+    [Parameter]
+    public DisplayMode Mode { get; set; } = DisplayMode.Grid;
+    
+    [Parameter]
+    public bool ShowPricing { get; set; } = true;
+    
+    [Parameter]
+    public bool ShowStockStatus { get; set; } = true;
+    
+    [Parameter]
+    public string DetailsPageUrl { get; set; } = "~/BookDetails";
+
+    [Parameter]
+    public IEnumerable<BookListItem> Books { get; set; }
+
+    [Parameter]
+    public object DataSource { get; set; }
+
+    protected override void OnInitialized()
+    {
+        ConvertDataSourceToBooks();
+    }
+
+    protected override void OnParametersSet()
+    {
+        ConvertDataSourceToBooks();
+    }
+
+    public string GetBookDetailsUrl(int bookId)
+    {
+        // In Blazor, we don't need ResolveUrl for relative URLs
+        // We're just constructing the route
+        return $"{DetailsPageUrl.TrimStart('~')}/{bookId}";
+    }
+
+    private void ConvertDataSourceToBooks()
+    {
+        if (DataSource != null && Books == null)
+        {
+            // Convert from Domain.Books.Book to BookListItem
+            if (DataSource is IEnumerable<Bookstore.Domain.Books.Book> domainBooks)
+            {
+                Books = domainBooks.Select(book => new BookListItem
+                {
+                    BookId = book.Id,
+                    BookName = book.Name,
+                    BookPrice = book.Price,
+                    CoverImageUrl = book.CoverImageUrl,
+                    HasLowStockLevels = book.Quantity > 0 && book.Quantity <= 5,
+                    IsInStock = book.Quantity > 0,
+                    Author = book.Author,
+                    GenreName = book.Genre?.Text,
+                    PublisherName = book.Publisher?.Text,
+                    Quantity = book.Quantity
+                }).ToList();
+            }
+            else if (DataSource is IEnumerable<BookListItem> bookItems)
+            {
+                Books = bookItems;
+            }
+        }
+    }
+
+    public class BookListItem
+    {
+        public int BookId { get; set; }
+        public string BookName { get; set; }
+        public decimal BookPrice { get; set; }
+        public string CoverImageUrl { get; set; }
+        public bool HasLowStockLevels { get; set; }
+        public bool IsInStock { get; set; }
+        public string Author { get; set; }
+        public string GenreName { get; set; }
+        public string PublisherName { get; set; }
+        public int Quantity { get; set; }
+    }
+}

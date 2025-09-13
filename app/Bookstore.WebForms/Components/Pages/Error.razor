@@ -1,0 +1,161 @@
+@namespace Bookstore.WebForms.Components.Pages.Error
+
+@page "/Error"
+@using Microsoft.Extensions.Logging
+@inject ILogger<Error> Logger
+@inject NavigationManager NavigationManager
+@inject IHttpContextAccessor HttpContextAccessor
+@rendermode InteractiveServer
+
+<div class="container">
+    <div class="row">
+        <div class="col-md-8 col-md-offset-2">
+            <div class="error-page">
+                <h1 class="error-title">Oops! Something went wrong</h1>
+                <div class="error-message">
+                    <p>We're sorry, but an unexpected error has occurred. Our team has been notified and is working to resolve the issue.</p>
+                    
+                    @if (showErrorDetails)
+                    {
+                        <div class="alert alert-danger">
+                            <h4>Error Details:</h4>
+                            @((MarkupString)errorDetailsHtml)
+                        </div>
+                    }
+                    
+                    <div class="error-actions">
+                        <a href="/" class="btn btn-primary">
+                            <i class="fa fa-home"></i> Return to Home
+                        </a>
+                        
+                        <button @onclick="RetryButton_Click" class="btn btn-default">Try Again</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .error-page {
+        text-align: center;
+        padding: 50px 0;
+    }
+    
+    .error-title {
+        font-size: 2.5em;
+        color: #d9534f;
+        margin-bottom: 30px;
+    }
+    
+    .error-message {
+        font-size: 1.2em;
+        margin-bottom: 30px;
+    }
+    
+    .error-actions {
+        margin-top: 30px;
+    }
+    
+    .error-actions .btn {
+        margin: 0 10px;
+    }
+    
+    .alert {
+        text-align: left;
+        margin: 20px 0;
+    }
+</style>
+
+@code {
+    private bool showErrorDetails = false;
+    private string errorDetailsHtml = "";
+    private RequestDelegate _next = null;
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            InitializeErrorPage();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error occurred while loading error page");
+            // Fallback error handling - don't redirect to avoid infinite loop
+            errorDetailsHtml = "An error occurred while displaying the error page.";
+            showErrorDetails = true;
+        }
+    }
+
+    private void InitializeErrorPage()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+        if (httpContext == null) return;
+
+        // Get error information from session or query string
+        string errorMessage = null;
+        string errorDetails = null;
+
+        if (httpContext.Session.Keys.Contains("LastErrorMessage"))
+        {
+            errorMessage = httpContext.Session.GetString("LastErrorMessage");
+            httpContext.Session.Remove("LastErrorMessage");
+        }
+
+        if (httpContext.Session.Keys.Contains("LastErrorDetails"))
+        {
+            errorDetails = httpContext.Session.GetString("LastErrorDetails");
+            httpContext.Session.Remove("LastErrorDetails");
+        }
+
+        var showDetails = httpContext.Request.Query["showDetails"] == "true";
+
+        // Show error details if available and in debug mode or explicitly requested
+        if (!string.IsNullOrEmpty(errorDetails) && (httpContext.Request.Host.Host == "localhost" || showDetails))
+        {
+            errorDetailsHtml = System.Net.WebUtility.HtmlEncode(errorDetails);
+            showErrorDetails = true;
+        }
+
+        // Log the error page access
+        Logger.LogInformation("Error page accessed. Message: {ErrorMessage}, Details shown: {DetailsShown}", 
+            errorMessage ?? "Unknown error", showErrorDetails);
+    }
+
+    private void RetryButton_Click()
+    {
+        try
+        {
+            var httpContext = HttpContextAccessor.HttpContext;
+            if (httpContext == null)
+            {
+                NavigationManager.NavigateTo("/");
+                return;
+            }
+
+            // Get the referring URL from session or use home page as fallback
+            string returnUrl = "/";
+            
+            if (httpContext.Session.Keys.Contains("ErrorReturnUrl"))
+            {
+                returnUrl = httpContext.Session.GetString("ErrorReturnUrl") ?? "/";
+                httpContext.Session.Remove("ErrorReturnUrl");
+            }
+
+            Logger.LogInformation("User clicked retry button, redirecting to: {ReturnUrl}", returnUrl);
+            NavigationManager.NavigateTo(returnUrl);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error occurred while handling retry button click");
+            NavigationManager.NavigateTo("/");
+        }
+    }
+
+    public Error(RequestDelegate next)
+    {
+        _next = next;
+    }
+
+    public Error() { }
+}

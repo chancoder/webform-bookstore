@@ -1,0 +1,321 @@
+@namespace Bookstore.WebForms.Components.Pages.Checkout
+
+@page "/Checkout"
+@rendermode InteractiveServer
+@using Microsoft.Extensions.Logging
+@using Bookstore.Domain.Addresses
+@using Bookstore.Domain.Carts
+@using Bookstore.Domain.Orders
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using System.Collections.Generic
+@using System.Linq
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Http
+@inject IAddressService AddressService
+@inject IShoppingCartService ShoppingCartService
+@inject IOrderService OrderService
+@inject ILogger<Checkout> Logger
+@inject NavigationManager NavigationManager
+@inject ProtectedSessionStorage SessionStorage
+@inject ProtectedLocalStorage LocalStorage
+@inject IHttpContextAccessor HttpContextAccessor
+@attribute [Authorize]
+
+<div class="panel-body">
+
+    @if (showNotification)
+    {
+        <div class="alert alert-info">
+            @notificationMessage
+        </div>
+    }
+
+    @if (showError)
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    <h1>Finish your order</h1>
+    <br/>
+    <br/>
+    <div class="container" style="text-align: center">
+        <ul class="time-horizontal">
+            <li style="color:red"><b></b>Cart</li>
+            <li style="color:red"><b></b>Choose Address</li>
+            <li>
+                <p></p>Finish
+            </li>
+        </ul>
+    </div>
+    <br/>
+    <br/>
+    <br/>
+
+    <div>
+        <h2>Total price: $@_total.ToString("F2")</h2>
+    </div>
+
+    <div>
+        <table class="table">
+            <thead>
+            <tr>
+                <th></th>
+                <th>Address Line 1</th>
+                <th>Address Line 2</th>
+                <th>City</th>
+                <th>State</th>
+                <th>Country</th>
+                <th>ZipCode</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+                @foreach (var address in _addresses)
+                {
+                    <tr>
+                        <td>
+                            <input type="radio" name="SelectedAddress" value="@address.Id"
+                                   checked="@(selectedAddressId == address.Id)"
+                                   @onchange="@(() => selectedAddressId = address.Id)" />
+                        </td>
+                        <td>@address.AddressLine1</td>
+                        <td>@address.AddressLine2</td>
+                        <td>@address.City</td>
+                        <td>@address.State</td>
+                        <td>@address.Country</td>
+                        <td>@address.ZipCode</td>
+                        <td>
+                            <a href="@($"Address?action=edit&id={address.Id}&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}")">Edit</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (_addresses.Count == 0)
+        {
+            <button class="btn" disabled>Finish your order</button>
+            <p style="color:red">Add an Address to proceed to checkout</p>
+        }
+        else
+        {
+            <button class="btn" @onclick="FinishOrderButton_Click">Finish your order</button>
+        }
+
+        <div>
+            <p style="text-align: center">
+                <a href="@($"Address?action=create&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}")">Add address</a>
+            </p>
+        </div>
+
+        <table class="table">
+            <thead>
+            <tr>
+                <th>Cover</th>
+                <th>Name</th>
+                <th>Price</th>
+            </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in _shoppingCartItems)
+                {
+                    <tr>
+                        <td>
+                            <img src="@item.ImageUrl" height="80" width="50" onerror="this.onerror=null;this.src='/images/default_c.jpg';" />
+                        </td>
+                        <td>
+                            <span class="@(item.OutOfStock ? "text-danger" : "")">@item.BookName</span>
+                            @if (item.OutOfStock)
+                            {
+                                <p class="text-danger"><small>Out of stock</small></p>
+                            }
+                        </td>
+                        <td>
+                            <span style="@(item.OutOfStock ? "text-decoration: line-through;" : "")">$@item.Price</span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    // Page-level properties for data binding
+    private int selectedAddressId;
+    private List<CheckoutAddressViewModel> _addresses = new List<CheckoutAddressViewModel>();
+    private List<CheckoutItemViewModel> _shoppingCartItems = new List<CheckoutItemViewModel>();
+    private decimal _total;
+    private bool showError;
+    private bool showNotification;
+    private string errorMessage;
+    private string notificationMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadCheckoutDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading checkout page for user {UserId}", GetCurrentUserId());
+            ShowError("An error occurred while loading the checkout page. Please try again.");
+        }
+    }
+
+    protected async Task LoadCheckoutDataAsync()
+    {
+        try
+        {
+            // Get shopping cart correlation ID from session or cookie
+            var correlationId = await GetShoppingCartCorrelationIdAsync();
+
+            // Load shopping cart
+            var shoppingCart = await ShoppingCartService.GetShoppingCartAsync(correlationId);
+            if (shoppingCart == null)
+            {
+                NavigationManager.NavigateTo("ShoppingCart");
+                return;
+            }
+
+            // Load user addresses
+            var addresses = await AddressService.GetAddressesAsync(GetCurrentUserId().ToString());
+
+            // Convert to view models
+            _addresses = addresses.Select(x => new CheckoutAddressViewModel
+            {
+                Id = x.Id,
+                AddressLine1 = x.AddressLine1,
+                AddressLine2 = x.AddressLine2,
+                City = x.City,
+                Country = x.Country,
+                State = x.State,
+                ZipCode = x.ZipCode,
+                IsPrimary = x.IsPrimary
+            }).ToList();
+
+            _shoppingCartItems = shoppingCart.GetShoppingCartItems(ShoppingCartItemFilter.IncludeOutOfStockItems)
+                .Select(x => new CheckoutItemViewModel
+                {
+                    BookName = x.Book.Name,
+                    ImageUrl = x.Book.CoverImageUrl,
+                    Price = x.Book.Price,
+                    OutOfStock = x.Book.Quantity <= 0
+                }).ToList();
+
+            _total = shoppingCart.GetSubTotal(ShoppingCartItemFilter.ExcludeOutOfStockItems);
+
+            // Set default selected address
+            selectedAddressId = _addresses.Count > 0 ? _addresses.First().Id : 0;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading checkout data for user {UserId}", GetCurrentUserId());
+            throw;
+        }
+    }
+
+    private async void FinishOrderButton_Click()
+    {
+        try
+        {
+            // Validate address selection
+            if (selectedAddressId == 0)
+            {
+                ShowError("Please select an address to proceed with checkout.");
+                return;
+            }
+
+            // Create order
+            var correlationId = await GetShoppingCartCorrelationIdAsync();
+            var createOrderDto = new CreateOrderDto(GetCurrentUserId().ToString(), correlationId, selectedAddressId);
+
+            var orderId = await OrderService.CreateOrderAsync(createOrderDto);
+
+            // Redirect to order confirmation page
+            NavigationManager.NavigateTo($"CheckoutFinished?orderId={orderId}");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error processing order for user {UserId}", GetCurrentUserId());
+            ShowError("An error occurred while processing your order. Please try again.");
+        }
+    }
+
+    private async Task<string> GetShoppingCartCorrelationIdAsync()
+    {
+        // Try to get from session first
+        var result = await SessionStorage.GetAsync<string>("ShoppingCartCorrelationId");
+        var correlationId = result.Success ? result.Value : null;
+
+        if (string.IsNullOrEmpty(correlationId))
+        {
+            // Try to get from local storage
+            var localResult = await LocalStorage.GetAsync<string>("ShoppingCartCorrelationId");
+            correlationId = localResult.Success ? localResult.Value : null;
+        }
+
+        if (string.IsNullOrEmpty(correlationId))
+        {
+            // Generate new correlation ID
+            correlationId = Guid.NewGuid().ToString();
+            await SessionStorage.SetAsync("ShoppingCartCorrelationId", correlationId);
+
+            // Also set local storage for persistence
+            await LocalStorage.SetAsync("ShoppingCartCorrelationId", correlationId);
+        }
+
+        return correlationId;
+    }
+
+    private void ShowError(string message)
+    {
+        showError = true;
+        errorMessage = message;
+        showNotification = false;
+        StateHasChanged();
+    }
+
+    private void ShowNotification(string message)
+    {
+        showNotification = true;
+        notificationMessage = message;
+        showError = false;
+        StateHasChanged();
+    }
+
+    private int GetCurrentUserId()
+    {
+        // Get the current user ID from the authentication system
+        var userIdClaim = HttpContextAccessor.HttpContext?.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (userIdClaim != null && int.TryParse(userIdClaim.Value, out int userId))
+        {
+            return userId;
+        }
+        return 0;
+    }
+
+    // View model classes
+    public class CheckoutAddressViewModel
+    {
+        public int Id { get; set; }
+        public string AddressLine1 { get; set; }
+        public string AddressLine2 { get; set; }
+        public string City { get; set; }
+        public string State { get; set; }
+        public string Country { get; set; }
+        public string ZipCode { get; set; }
+        public bool IsPrimary { get; set; }
+    }
+
+    public class CheckoutItemViewModel
+    {
+        public string BookName { get; set; }
+        public string ImageUrl { get; set; }
+        public decimal Price { get; set; }
+        public bool OutOfStock { get; set; }
+    }
+}

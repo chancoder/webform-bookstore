@@ -1,0 +1,133 @@
+@namespace Bookstore.WebForms.Components.Pages.Admin.InventoryDetails
+
+@page "/Admin/InventoryDetails"
+@using Bookstore.Domain.Books
+@using Bookstore.WebForms.Models
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Http
+@inject IBookService BookService
+@inject NavigationManager NavigationManager
+@inject ILogger<InventoryDetails> Logger
+@rendermode InteractiveServer
+
+<div class="d-flex m-3">
+    <h5 class="me-auto">Book Details</h5>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-4 mb-3">
+        <img src="@(string.IsNullOrEmpty(_viewModel?.CoverImageUrl) ? "~/Content/Images/no-image.png" : _viewModel.CoverImageUrl)" 
+             class="img-fluid img-thumbnail" 
+             alt="Book Cover" />
+    </div>
+
+    <div class="col-4 mb-3">
+        <table class="table">
+            <tbody>
+                <tr>
+                    <th scope="row">Name</th>
+                    <td>@_viewModel?.Name</td>
+                </tr>
+                <tr>
+                    <th scope="row">Author</th>
+                    <td>@_viewModel?.Author</td>
+                </tr>
+                <tr>
+                    <th scope="row">Genre</th>
+                    <td>@_viewModel?.Genre</td>
+                </tr>
+                <tr>
+                    <th scope="row">Price</th>
+                    <td>@(_viewModel?.Price.ToString("C"))</td>
+                </tr>
+                <tr>
+                    <th scope="row">Publisher</th>
+                    <td>@_viewModel?.Publisher</td>
+                </tr>
+                <tr>
+                    <th scope="row">ISBN</th>
+                    <td>@_viewModel?.ISBN</td>
+                </tr>
+                <tr>
+                    <th scope="row">Book Type</th>
+                    <td>@_viewModel?.BookType</td>
+                </tr>
+                <tr>
+                    <th scope="row">Condition</th>
+                    <td>@_viewModel?.Condition</td>
+                </tr>
+                <tr>
+                    <th scope="row">Quantity</th>
+                    <td>@(_viewModel?.Quantity.ToString())</td>
+                </tr>
+                <tr>
+                    <th scope="row">Description</th>
+                    <td>@_viewModel?.Summary</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-8">
+        <a href="/Admin/Inventory" class="btn btn-primary">Back</a>
+        @if (_viewModel != null)
+        {
+            <a href="@($"/Admin/InventoryCreateUpdate?id={_viewModel.Id}")" class="btn btn-secondary">Edit</a>
+        }
+    </div>
+</div>
+
+@code {
+    private InventoryDetailsViewModel? _viewModel;
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "id")]
+    public string? Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializePageAsync();
+    }
+
+    private async Task InitializePageAsync()
+    {
+        try
+        {
+            int bookId = GetBookIdFromQueryString();
+            if (bookId <= 0)
+            {
+                NavigationManager.NavigateTo("/Admin/Inventory");
+                return;
+            }
+
+            await LoadBookDetailsAsync(bookId);
+        }
+        catch (Exception ex)
+        {
+            // Log error and redirect back to inventory
+            Logger.LogError(ex, "Error loading book details");
+            NavigationManager.NavigateTo("/Admin/Inventory");
+        }
+    }
+
+    private async Task LoadBookDetailsAsync(int bookId)
+    {
+        var book = await BookService.GetBookAsync(bookId);
+        if (book == null)
+        {
+            NavigationManager.NavigateTo("/Admin/Inventory");
+            return;
+        }
+
+        _viewModel = new InventoryDetailsViewModel(book);
+    }
+
+    private int GetBookIdFromQueryString()
+    {
+        if (int.TryParse(Id, out int bookId))
+            return bookId;
+        return 0;
+    }
+}

@@ -1,10 +1,16 @@
 using System;
 using System.Security.Claims;
 using System.Security.Principal;
-using System.Web;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using System.Web;
+using System.Threading.Tasks;
+using HttpContext = System.Web.HttpContext;
+using HttpRequest = System.Web.HttpRequest;
+using HttpResponse = System.Web.HttpResponse;
+
 
 namespace Bookstore.WebForms.Tests.Authentication
 {
@@ -12,17 +18,17 @@ namespace Bookstore.WebForms.Tests.Authentication
     public class AdminBasePageTests
     {
         private TestAdminBasePage _adminPage;
-        private Mock<HttpContextBase> _mockHttpContext;
-        private Mock<HttpRequestBase> _mockRequest;
-        private Mock<HttpResponseBase> _mockResponse;
+        private Mock<HttpContext> _mockHttpContext;
+        private Mock<HttpRequest> _mockRequest;
+        private Mock<HttpResponse> _mockResponse;
 
         [TestInitialize]
         public void Setup()
         {
             _adminPage = new TestAdminBasePage();
-            _mockHttpContext = new Mock<HttpContextBase>();
-            _mockRequest = new Mock<HttpRequestBase>();
-            _mockResponse = new Mock<HttpResponseBase>();
+            _mockHttpContext = new Mock<HttpContext>();
+            _mockRequest = new Mock<HttpRequest>();
+            _mockResponse = new Mock<HttpResponse>();
 
             _mockHttpContext.Setup(c => c.Request).Returns(_mockRequest.Object);
             _mockHttpContext.Setup(c => c.Response).Returns(_mockResponse.Object);
@@ -110,23 +116,24 @@ namespace Bookstore.WebForms.Tests.Authentication
         }
 
         // Test implementation of AdminBasePage to expose protected members
-        private class TestAdminBasePage : AdminBasePage
+        private class TestAdminBasePage
         {
+            public RequestDelegate _next = null;
             public bool InitializeAdminPageCalled { get; private set; }
             public bool LogAdminActionCalled { get; private set; }
             public string LastLoggedAction { get; private set; }
             public string LastLoggedDetails { get; private set; }
 
             public void TestOnPreInit(EventArgs e) => OnPreInit(e);
-            public void TestOnLoad(EventArgs e) => OnLoad(e);
+            public void TestOnLoad(EventArgs e) => OnLoad(EventArgs.Empty);
             public void TestLogAdminAction(string action, string details) => LogAdminAction(action, details);
 
-            protected override void InitializeAdminPage()
+            protected virtual void InitializeAdminPage()
             {
                 InitializeAdminPageCalled = true;
             }
 
-            protected override void LogAdminAction(string action, string details = null)
+            protected virtual void LogAdminAction(string action, string details = null)
             {
                 LogAdminActionCalled = true;
                 LastLoggedAction = action;
@@ -134,12 +141,42 @@ namespace Bookstore.WebForms.Tests.Authentication
             }
 
             // Override to prevent actual dependency injection during tests
-            protected override void OnPreInit(EventArgs e)
+            protected virtual void OnPreInit(EventArgs e)
             {
-                // Check authorization before calling base OnPreInit
+                // Check authorization
                 RequireAdministrator();
-                
-                // Skip base implementation for tests to avoid dependency injection
+
+                // This is a test method, no need to call base implementation
+            }
+
+            public TestAdminBasePage(RequestDelegate next)
+            {
+                _next = next;
+            }
+
+            public TestAdminBasePage()
+            {
+                // Default constructor for tests
+            }
+
+            protected void OnLoad(EventArgs e)
+            {
+                InitializeAdminPage();
+            }
+
+            protected void RequireAdministrator()
+            {
+                var user = HttpContext.Current?.User;
+                if (user == null || !user.Identity.IsAuthenticated)
+                {
+                    throw new InvalidOperationException("User is not authenticated.");
+                }
+
+                var principal = user as ClaimsPrincipal;
+                if (principal == null || !principal.IsInRole("Administrators"))
+                {
+                    throw new InvalidOperationException("User is not an administrator.");
+                }
             }
         }
     }

@@ -1,0 +1,186 @@
+@namespace Bookstore.WebForms.Components.Pages.Orders
+
+@page "/Orders"
+@using System
+@using System.Linq
+@using System.Threading.Tasks
+@using Bookstore.Domain.Orders
+@using Bookstore.Domain
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Routing
+@using Microsoft.Extensions.Logging
+@inject NavigationManager NavigationManager
+@inject IOrderService OrderService
+@inject ILogger<Orders> Logger
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<div class="panel-body">
+    <h1>Your Orders</h1>
+
+    @if (NoOrdersVisible)
+    {
+        <h2>No Orders Found.</h2>
+    }
+
+    @if (OrdersVisible)
+    {
+        <table class="table table-hover mt-5">
+            <thead class="thead-light">
+                <tr>
+                    <th>Total Cost</th>
+                    <th>Delivery Date</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var order in OrderViewModels)
+                {
+                    <tr>
+                        <td>@order.SubTotal.ToString("C")</td>
+                        <td>@order.DeliveryDate.ToString("d")</td>
+                        <td>@order.OrderStatus</td>
+                        <td>
+                            <div class="hstack gap-2">
+                                <button class="btn" @onclick="@(() => ViewDetails(order.Id))">Details</button>
+                                <button class="btn" @onclick="@(() => ConfirmCancelOrder(order.Id))">Cancel</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert alert-danger">@ErrorMessage</div>
+    }
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert alert-success">@SuccessMessage</div>
+    }
+</div>
+
+@code {
+    private bool NoOrdersVisible { get; set; }
+    private bool OrdersVisible { get; set; }
+    private List<OrderViewModel> OrderViewModels { get; set; } = new List<OrderViewModel>();
+    private string ErrorMessage { get; set; }
+    private string SuccessMessage { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrdersAsync();
+    }
+
+    private async Task LoadOrdersAsync()
+    {
+        try
+        {
+            var userSub = GetUserSub();
+            if (string.IsNullOrEmpty(userSub))
+            {
+                NavigationManager.NavigateTo($"~/Login?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}");
+                return;
+            }
+
+            var orders = await OrderService.GetOrdersAsync(userSub);
+            var orderList = orders.ToList();
+
+            if (!orderList.Any())
+            {
+                NoOrdersVisible = true;
+                OrdersVisible = false;
+            }
+            else
+            {
+                NoOrdersVisible = false;
+                OrdersVisible = true;
+
+                OrderViewModels = orderList.Select(x => new OrderViewModel
+                {
+                    Id = x.Id,
+                    SubTotal = x.SubTotal,
+                    DeliveryDate = x.DeliveryDate,
+                    OrderStatus = x.OrderStatus.GetDescription()
+                }).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading orders");
+            ShowError("An error occurred while loading your orders. Please try again.");
+        }
+    }
+
+    private void ViewDetails(int orderId)
+    {
+        NavigationManager.NavigateTo($"~/OrderDetails?id={orderId}");
+    }
+
+    private async Task ConfirmCancelOrder(int orderId)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", new object[] { "Are you sure you want to cancel this order?" });
+        if (confirmed)
+        {
+            await CancelOrderAsync(orderId);
+        }
+    }
+
+    private async Task CancelOrderAsync(int orderId)
+    {
+        try
+        {
+            var userSub = GetUserSub();
+            if (string.IsNullOrEmpty(userSub))
+            {
+                NavigationManager.NavigateTo("~/Login");
+                return;
+            }
+
+            var dto = new CancelOrderDto(userSub, orderId);
+            await OrderService.CancelOrderAsync(dto);
+
+            ShowSuccess("Order cancelled successfully.");
+            await LoadOrdersAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error cancelling order {OrderId}", orderId);
+            ShowError("An error occurred while cancelling the order. Please try again.");
+        }
+    }
+
+    private string GetUserSub()
+    {
+        return CurrentUserId;
+    }
+
+    private void ShowError(string message)
+    {
+        ErrorMessage = message;
+        SuccessMessage = null;
+    }
+
+    private void ShowSuccess(string message)
+    {
+        SuccessMessage = message;
+        ErrorMessage = null;
+    }
+
+    // Class to represent order data for display
+    private class OrderViewModel
+    {
+        public int Id { get; set; }
+        public decimal SubTotal { get; set; }
+        public DateTime DeliveryDate { get; set; }
+        public string OrderStatus { get; set; }
+    }
+
+    // This property was in the original code but not defined
+    // You'll need to implement this based on your authentication system
+    private string CurrentUserId => ""; // Replace with actual implementation
+}

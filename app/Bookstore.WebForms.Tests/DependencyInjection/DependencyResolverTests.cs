@@ -93,7 +93,8 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         {
             // Arrange
             var expectedService = new TestService();
-            _mockResolver.Setup(r => r.TryResolve<ITestService>(out expectedService)).Returns(true);
+            ITestService outParam = expectedService;
+            _mockResolver.Setup(r => r.TryResolve(out outParam)).Returns(true);
             DependencyResolver.SetResolver(_mockResolver.Object);
 
             // Act

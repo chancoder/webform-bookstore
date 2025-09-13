@@ -1,10 +1,20 @@
 using System;
 using System.Web;
-using System.Web.UI;
-using System.Web.UI.WebControls;
 using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+
+namespace Bookstore.WebForms.Tests
+{
+    // Temporary class for testing purposes
+    public class Page {}
+
+    // Test stub for LinkButton
+    public class LinkButton
+    {
+        public string CommandArgument { get; set; }
+    }
+}
 
 namespace Bookstore.WebForms.Tests.Controls
 {
@@ -12,7 +22,7 @@ namespace Bookstore.WebForms.Tests.Controls
     public class AdminNavigationControlTests
     {
         private AdminNavigationControl _control;
-        private Mock<Page> _mockPage;
+        private Mock<Bookstore.WebForms.Tests.Page> _mockPage;
         private Mock<HttpRequest> _mockRequest;
         private Mock<HttpResponse> _mockResponse;
 
@@ -148,14 +158,14 @@ namespace Bookstore.WebForms.Tests.Controls
 
             // Mock the response redirect to avoid actual navigation
             var mockResponse = new Mock<HttpResponse>();
-            
+
             // Act & Assert - Should not throw exception in test environment
             // Note: In actual WebForms environment, this would perform navigation
             try
             {
                 // This will throw in test environment due to lack of HttpContext
                 // but we're testing that the method handles the parameters correctly
-                _control.GetType().GetMethod("NavigateToPage", 
+                _control.GetType().GetMethod("NavigateToPage",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                     ?.Invoke(_control, new object[] { button, EventArgs.Empty });
             }
@@ -176,7 +186,7 @@ namespace Bookstore.WebForms.Tests.Controls
             // Act & Assert - Should not throw exception
             try
             {
-                _control.GetType().GetMethod("NavigateToPage", 
+                _control.GetType().GetMethod("NavigateToPage",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                     ?.Invoke(_control, new object[] { button, EventArgs.Empty });
             }
@@ -192,7 +202,7 @@ namespace Bookstore.WebForms.Tests.Controls
             // Act & Assert - Should not throw exception
             try
             {
-                _control.GetType().GetMethod("NavigateToPage", 
+                _control.GetType().GetMethod("NavigateToPage",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                     ?.Invoke(_control, new object[] { null, EventArgs.Empty });
             }
@@ -205,7 +215,7 @@ namespace Bookstore.WebForms.Tests.Controls
         // Test helper method to access private methods
         private object InvokePrivateMethod(string methodName, params object[] parameters)
         {
-            var method = _control.GetType().GetMethod(methodName, 
+            var method = _control.GetType().GetMethod(methodName,
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             return method?.Invoke(_control, parameters);
         }

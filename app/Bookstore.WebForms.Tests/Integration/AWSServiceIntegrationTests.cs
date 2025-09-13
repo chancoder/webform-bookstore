@@ -5,6 +5,34 @@ using Bookstore.Domain;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 
+// Interface definitions for testing purposes
+public interface IFileService
+{
+    Task<string> UploadFileAsync(string fileName, byte[] fileData, string contentType);
+    Task DeleteFileAsync(string fileUrl);
+    Task<string> GetSignedUrlAsync(string fileName, TimeSpan expiration);
+}
+
+public interface IImageValidationService
+{
+    Task<bool> ValidateImageAsync(byte[] imageData);
+    Task<ImageValidationResult> GetValidationResultAsync(byte[] imageData);
+}
+
+public interface IImageResizeService
+{
+    Task<byte[]> ResizeImageAsync(byte[] imageData, int width, int height);
+    Task<byte[]> CreateThumbnailAsync(byte[] imageData, int size);
+    Task<byte[]> OptimizeForWebAsync(byte[] imageData);
+}
+
+public class ImageValidationResult
+{
+    public bool IsValid { get; set; }
+    public string Reason { get; set; }
+    public float ConfidenceScore { get; set; }
+}
+
 namespace Bookstore.WebForms.Tests.Integration
 {
     /// <summary>
@@ -48,7 +76,7 @@ namespace Bookstore.WebForms.Tests.Integration
             Assert.AreEqual(expectedUrl, result);
             Assert.IsTrue(result.Contains("s3.amazonaws.com"));
             Assert.IsTrue(result.Contains("book-cover-123.jpg"));
-            
+
             _mockFileService.Verify(s => s.UploadFileAsync(fileName, fileData, contentType), Times.Once);
         }
 
@@ -71,7 +99,7 @@ namespace Bookstore.WebForms.Tests.Integration
             // Assert
             Assert.AreEqual(expectedUrl, result);
             Assert.IsTrue(result.Contains("resale-books"));
-            
+
             _mockFileService.Verify(s => s.UploadFileAsync(fileName, fileData, contentType), Times.Once);
         }
 
@@ -109,7 +137,7 @@ namespace Bookstore.WebForms.Tests.Integration
             // Assert
             Assert.AreEqual(expectedSignedUrl, result);
             Assert.IsTrue(result.Contains("X-Amz-Signature"));
-            
+
             _mockFileService.Verify(s => s.GetSignedUrlAsync(fileName, TimeSpan.FromHours(1)), Times.Once);
         }
 
@@ -128,7 +156,7 @@ namespace Bookstore.WebForms.Tests.Integration
             // Act & Assert
             await Assert.ThrowsExceptionAsync<InvalidOperationException>(
                 () => _mockFileService.Object.UploadFileAsync(fileName, fileData, contentType));
-            
+
             _mockFileService.Verify(s => s.UploadFileAsync(fileName, fileData, contentType), Times.Once);
         }
 
@@ -529,11 +557,4 @@ namespace Bookstore.WebForms.Tests.Integration
         #endregion
     }
 
-    // Helper classes for AWS integration testing
-    public class ImageValidationResult
-    {
-        public bool IsValid { get; set; }
-        public string Reason { get; set; }
-        public float ConfidenceScore { get; set; }
-    }
 }

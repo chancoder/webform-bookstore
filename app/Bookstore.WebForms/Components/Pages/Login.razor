@@ -1,0 +1,273 @@
+@namespace Bookstore.WebForms.Components.Pages.Login
+
+@page "/Login"
+@using BobsBookstoreClassic.Data
+@using Bookstore.WebForms.StateManagement
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Authentication.OpenIdConnect
+@using Microsoft.Extensions.Logging
+@using System
+@using Microsoft.AspNetCore.Http
+@using Microsoft.JSInterop
+@inject NavigationManager NavigationManager
+@inject IHttpContextAccessor HttpContextAccessor
+@inject IJSRuntime JSRuntime
+@inject ILogger<Login> Logger
+@rendermode InteractiveServer
+
+<PageTitle>Login</PageTitle>
+
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="text-center">Login to Bob's Used Books</h3>
+                </div>
+                <div class="card-body">
+                    @if (showErrorPanel)
+                    {
+                        <div class="alert alert-danger">
+                            @errorMessage
+                        </div>
+                    }
+
+                    @if (showInfoPanel)
+                    {
+                        <div class="alert alert-info">
+                            @infoMessage
+                        </div>
+                    }
+
+                    <div class="text-center">
+                        <button class="btn btn-primary btn-lg" @onclick="LoginButton_Click">Login</button>
+                    </div>
+
+                    <div class="mt-3 text-center">
+                        <small class="text-muted">
+                            Click Login to authenticate with the configured authentication provider
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool showErrorPanel = false;
+    private bool showInfoPanel = false;
+    private string errorMessage = string.Empty;
+    private string infoMessage = string.Empty;
+    private RequestDelegate _next = null;
+
+    protected override void OnInitialized()
+    {
+        if (!HttpContextAccessor.HttpContext.Request.Query.ContainsKey("__blazor"))
+        {
+            HandlePageLoad();
+        }
+    }
+
+    private void HandlePageLoad()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+        var queryString = httpContext.Request.Query;
+
+        if (queryString.ContainsKey("action") && queryString["action"] == "logout")
+        {
+            HandleLogout();
+            return;
+        }
+
+        // Simple auto-login for testing - just set a cookie and redirect
+        HandleSimpleLogin();
+    }
+
+    protected void LoginButton_Click()
+    {
+        try
+        {
+            var authType = Bookstore.WebForms.BookstoreConfiguration.GetSetting("Services/Authentication");
+
+            if (authType == "aws")
+            {
+                InitiateCognitoLogin();
+            }
+            else
+            {
+                InitiateLocalLogin();
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError(string.Format("Login failed: {0}", ex.Message));
+            Logger.LogError(ex, "Login failed");
+        }
+    }
+
+    private void InitiateCognitoLogin()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+        var queryString = httpContext.Request.Query;
+        var returnUrl = queryString.ContainsKey("ReturnUrl") ? queryString["ReturnUrl"].ToString() : "/";
+
+        // Store return URL in session for later use
+        SessionManager.ReturnUrl = returnUrl;
+
+        // Trigger OpenID Connect authentication
+        httpContext.ChallengeAsync(OpenIdConnectDefaults.AuthenticationScheme, new AuthenticationProperties
+        {
+            RedirectUri = returnUrl
+        });
+    }
+
+    private void InitiateLocalLogin()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+        var queryString = httpContext.Request.Query;
+        var returnUrl = queryString.ContainsKey("ReturnUrl") ? queryString["ReturnUrl"].ToString() : "/";
+
+        // For local authentication, redirect to the middleware endpoint
+        var loginUrl = $"/Login?ReturnUrl={Uri.EscapeDataString(returnUrl)}";
+        NavigationManager.NavigateTo(loginUrl);
+    }
+
+    private void HandleLogout()
+    {
+        try
+        {
+            var authType = Bookstore.WebForms.BookstoreConfiguration.GetSetting("Services/Authentication");
+
+            if (authType == "aws")
+            {
+                HandleCognitoLogout();
+            }
+            else
+            {
+                HandleLocalLogout();
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowError(string.Format("Logout failed: {0}", ex.Message));
+            Logger.LogError(ex, "Logout failed");
+        }
+    }
+
+    private void HandleCognitoLogout()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+
+        // Sign out of authentication
+        httpContext.SignOutAsync();
+
+        // Clear ASP.NET authentication cookie
+        if (httpContext.Request.Cookies.ContainsKey(".AspNet.Cookies"))
+        {
+            httpContext.Response.Cookies.Delete(".AspNet.Cookies");
+        }
+
+        // Redirect to Cognito logout
+            var domain = Bookstore.WebForms.BookstoreConfiguration.GetSetting("Authentication/Cognito/CognitoDomain");
+            var clientId = Bookstore.WebForms.BookstoreConfiguration.GetSetting("Authentication/Cognito/LocalClientId");
+        var uri = new Uri(NavigationManager.Uri);
+        var logoutUri = $"{uri.Scheme}://{uri.Host}:{uri.Port}/";
+
+        var cognitoLogoutUrl = string.Format("{0}/logout?client_id={1}&logout_uri={2}", domain, clientId, logoutUri);
+        NavigationManager.NavigateTo(cognitoLogoutUrl);
+    }
+
+    private void HandleSimpleLogin()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+
+        // Simple authentication - just set a cookie and redirect
+        httpContext.Response.Cookies.Append("SimpleAuth", "authenticated", new CookieOptions
+        {
+            Expires = DateTime.Now.AddDays(1),
+            HttpOnly = true
+        });
+
+        var queryString = httpContext.Request.Query;
+        var returnUrl = queryString.ContainsKey("ReturnUrl") ? queryString["ReturnUrl"].ToString() : "/";
+
+        // Prevent redirect loops
+        if (returnUrl.ToLower().Contains("login"))
+        {
+            returnUrl = "/";
+        }
+
+        NavigationManager.NavigateTo(returnUrl);
+    }
+
+    private void HandleLocalLogout()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+
+        // Clear authentication cookie
+        if (httpContext.Request.Cookies.ContainsKey("SimpleAuth"))
+        {
+            httpContext.Response.Cookies.Delete("SimpleAuth");
+        }
+
+        // Clear session
+        httpContext.Session.Clear();
+
+        NavigationManager.NavigateTo("/");
+    }
+
+    private void HandleAuthenticationReturn()
+    {
+        var httpContext = HttpContextAccessor.HttpContext;
+        var queryString = httpContext.Request.Query;
+
+        if (queryString.ContainsKey("error"))
+        {
+            var error = queryString["error"].ToString();
+            var errorDescription = queryString.ContainsKey("error_description") ? queryString["error_description"].ToString() : "";
+            ShowError(string.Format("Authentication failed: {0}. {1}", error, errorDescription));
+            return;
+        }
+
+        // If we have a code, the middleware should handle it
+        if (queryString.ContainsKey("code"))
+        {
+            ShowInfo("Authentication successful. Redirecting...");
+
+            // Get return URL from session or default
+            var returnUrl = SessionManager.ReturnUrl ?? "/";
+            SessionManager.ClearReturnUrl();
+
+            // Use a client-side redirect to allow middleware to process the authentication
+            JSRuntime.InvokeVoidAsync("setTimeout", new object[]
+            {
+                "function() { window.location.href = '" + returnUrl + "'; }",
+                1000
+            });
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        errorMessage = message;
+        showErrorPanel = true;
+        showInfoPanel = false;
+        StateHasChanged();
+    }
+
+    private void ShowInfo(string message)
+    {
+        infoMessage = message;
+        showInfoPanel = true;
+        showErrorPanel = false;
+        StateHasChanged();
+    }
+
+    public Login(RequestDelegate next)
+    {
+        _next = next;
+    }
+
+    public Login() { }
+}

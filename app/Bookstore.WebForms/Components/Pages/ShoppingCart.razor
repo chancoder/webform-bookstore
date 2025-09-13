@@ -1,0 +1,284 @@
+@namespace Bookstore.WebForms.Components.Pages.ShoppingCart
+
+@page "/ShoppingCart"
+@using Bookstore.Domain.Carts
+@using Bookstore.Domain.Customers
+@using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
+@using System
+@inject IShoppingCartService ShoppingCartService
+@inject ICustomerService CustomerService
+@inject ILogger<ShoppingCart> Logger
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JSRuntime
+@rendermode InteractiveServer
+
+<div class="panel-body">
+
+    @if (_showNotification)
+    {
+        <div class="alert @_notificationCssClass">
+            @_notificationMessage
+        </div>
+    }
+
+    <p style="text-align: center">
+        <h1>Cart</h1>
+    </p>
+
+    <div class="container">
+        <ul class="time-horizontal">
+            <li style="color:red"><b></b>Cart</li>
+            <li>
+                <p></p>Choose Address
+            </li>
+            <li>
+                <p></p>Finish
+            </li>
+        </ul>
+    </div>
+
+    <div>
+        <br />
+        <br />
+        <br />
+
+        <h4>Total price：@_totalPrice</h4>
+        <br />
+
+        @if (_showLoginPrompt)
+        {
+            <p>Please log in to complete your order.</p>
+            <a href="/Login" class="btn">Log In</a>
+        }
+
+        @if (_showCheckoutPanel)
+        {
+            <a href="/Checkout" class="btn">Check Out</a>
+        }
+
+        @if (_shoppingCartItems != null && _shoppingCartItems.Any())
+        {
+            <table class="table">
+                <tbody>
+                    @foreach (var item in _shoppingCartItems)
+                    {
+                        <tr>
+                            <td>
+                                <img src="@item.ImageUrl" onerror="this.onerror=null;this.src='/images/default_c.jpg';" style="max-width: 75px;max-height: 75px;" />
+                            </td>
+                            <td>
+                                <span class="@(item.StockLevel <= 0 ? "text-danger" : "")">@item.BookName</span>
+
+                                @if (item.StockLevel <= 5)
+                                {
+                                    <p class="text-danger"><small>@(item.StockLevel <= 0 ? "Out of stock" : $"Hurry, only {item.StockLevel} left!")</small></p>
+                                }
+                            </td>
+                            <td>
+                                @item.Price.ToString("C")
+                            </td>
+                            <td>
+                                <button class="btn btn-link" @onclick="@(() => RemoveFromCart(item.ShoppingCartItemId))"
+                                        @onclick:preventDefault
+                                        @onclick:stopPropagation>
+                                    Remove
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        @if (_showEmptyCart)
+        {
+            <p>Your shopping cart is empty.</p>
+            <a href="/" class="btn">Continue Shopping</a>
+        }
+    </div>
+    <br />
+</div>
+
+@code {
+    private List<ShoppingCartItemViewModel> _shoppingCartItems;
+    private bool _showEmptyCart = false;
+    private bool _showLoginPrompt = false;
+    private bool _showCheckoutPanel = false;
+    private bool _showNotification = false;
+    private string _notificationMessage = "";
+    private string _notificationCssClass = "alert-info";
+    private string _totalPrice = "$0.00";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Logger.LogInformation("ShoppingCart Page_Load started");
+            await LoadShoppingCartAsync();
+            Logger.LogInformation("ShoppingCart Page_Load - cart loaded successfully");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error in ShoppingCart Page_Load");
+            ShowEmptyCart();
+            ShowNotificationWithCss("An error occurred while loading your shopping cart.", "alert-danger");
+        }
+    }
+
+    private async Task LoadShoppingCartAsync()
+    {
+        try
+        {
+            Logger.LogInformation("LoadShoppingCartAsync started");
+
+            // Check if ShoppingCartService is available
+            if (ShoppingCartService == null)
+            {
+                Logger.LogWarning("ShoppingCartService is null - showing empty cart");
+                ShowEmptyCart();
+                return;
+            }
+
+            // Add a timeout wrapper to prevent hanging
+            using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            {
+                try
+                {
+                    Logger.LogInformation("Getting shopping cart correlation ID");
+                    var correlationId = GetShoppingCartCorrelationId();
+                    Logger.LogInformation($"Shopping cart correlation ID: {correlationId}");
+
+                    Logger.LogInformation("Calling ShoppingCartService.GetShoppingCartAsync");
+                    var shoppingCart = await ShoppingCartService.GetShoppingCartAsync(correlationId);
+                    Logger.LogInformation("ShoppingCartService.GetShoppingCartAsync completed");
+
+                    if (shoppingCart == null)
+                    {
+                        Logger.LogInformation("Shopping cart is null - showing empty cart");
+                        ShowEmptyCart();
+                        return;
+                    }
+
+                    var shoppingCartItems = shoppingCart
+                        .GetShoppingCartItems(ShoppingCartItemFilter.IncludeOutOfStockItems)
+                        .Select(c => new ShoppingCartItemViewModel
+                        {
+                            BookId = c.Book.Id,
+                            ImageUrl = c.Book.CoverImageUrl,
+                            Price = c.Book.Price,
+                            BookName = c.Book.Name,
+                            ShoppingCartItemId = c.Id,
+                            StockLevel = c.Book.Quantity,
+                            HasLowStockLevels = c.Book.Quantity <= 5,
+                            IsOutOfStock = c.Book.Quantity <= 0
+                        }).ToList();
+
+                    if (!shoppingCartItems.Any())
+                    {
+                        Logger.LogInformation("No shopping cart items found - showing empty cart");
+                        ShowEmptyCart();
+                        return;
+                    }
+
+                    _shoppingCartItems = shoppingCartItems;
+                    BindShoppingCart();
+                    Logger.LogInformation("Shopping cart loaded and bound successfully");
+                }
+                catch (TaskCanceledException)
+                {
+                    Logger.LogWarning("Shopping cart loading timed out - showing empty cart");
+                    ShowEmptyCart();
+                    ShowNotificationWithCss("Loading took too long. Please try again.", "alert-warning");
+                    return;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error in LoadShoppingCartAsync");
+            // Log error and show user-friendly message
+            ShowEmptyCart();
+            ShowNotificationWithCss("An error occurred while loading your shopping cart. Please try again.", "alert-danger");
+        }
+    }
+
+    private async Task RemoveFromCart(int shoppingCartItemId)
+    {
+        bool confirmed = await JSRuntime.InvokeAsync<bool>("confirm", new object[] { "Are you sure you want to remove this item from your shopping cart?" });
+
+        if (confirmed)
+        {
+            try
+            {
+                var correlationId = GetShoppingCartCorrelationId();
+
+                var dto = new DeleteShoppingCartItemDto(correlationId, shoppingCartItemId);
+                await ShoppingCartService.DeleteShoppingCartItemAsync(dto);
+
+                ShowNotificationWithCss("Item removed from shopping cart.", "alert-success");
+
+                // Reload the shopping cart
+                await LoadShoppingCartAsync();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Error removing item from cart");
+                ShowNotificationWithCss("An error occurred while removing the item. Please try again.", "alert-danger");
+            }
+        }
+    }
+
+    private void BindShoppingCart()
+    {
+        var totalPrice = _shoppingCartItems.Sum(x => x.Price);
+        _totalPrice = totalPrice.ToString("C");
+
+        // Check authentication state
+        var authState = AuthenticationStateProvider.GetAuthenticationStateAsync().Result;
+        bool isAuthenticated = authState.User.Identity.IsAuthenticated;
+
+        // Show appropriate checkout/login panel
+        _showCheckoutPanel = isAuthenticated;
+        _showLoginPrompt = !isAuthenticated;
+        _showEmptyCart = false;
+    }
+
+    private void ShowEmptyCart()
+    {
+        _showEmptyCart = true;
+        _shoppingCartItems = new List<ShoppingCartItemViewModel>();
+        _totalPrice = "$0.00";
+        _showCheckoutPanel = false;
+        _showLoginPrompt = false;
+    }
+
+    private string GetShoppingCartCorrelationId()
+    {
+        // This would need to be implemented based on your application's session management
+// For now, using a placeholder implementation that generates a GUID
+        // In a real implementation, you'd retrieve this from ASP.NET Core session
+        string cartId = Guid.NewGuid().ToString();
+        Logger.LogInformation($"Generated shopping cart ID: {cartId}");
+        return cartId;
+    }
+
+    private void ShowNotificationWithCss(string message, string cssClass = "alert-info")
+    {
+        _notificationMessage = message;
+        _notificationCssClass = cssClass;
+        _showNotification = true;
+    }
+
+    public class ShoppingCartItemViewModel
+    {
+        public int ShoppingCartItemId { get; set; }
+        public long BookId { get; set; }
+        public string BookName { get; set; }
+        public decimal Price { get; set; }
+        public string ImageUrl { get; set; }
+        public int StockLevel { get; set; }
+        public bool HasLowStockLevels { get; set; }
+        public bool IsOutOfStock { get; set; }
+    }
+}

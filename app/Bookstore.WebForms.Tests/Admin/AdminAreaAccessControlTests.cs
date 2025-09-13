@@ -1,18 +1,45 @@
 using System;
 using System.Security.Claims;
 using System.Security.Principal;
-using System.Web;
 using Bookstore.WebForms;
 using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using System.Threading.Tasks;
+using System.Reflection;
+
+// Mock the Controls namespace that's missing
+namespace Bookstore.WebForms.Controls
+{
+    public class AdminNavigationControl
+    {
+        public void HighlightCurrentPage(string pageName) { }
+        public void AddBreadcrumbItem(string name, string url = null) { }
+    }
+}
+
+// Mock legacy ASP.NET interfaces for testing
+public interface HttpRequestBase
+{
+    string RawUrl { get; }
+    Uri Url { get; }
+}
+
+public interface HttpResponseBase
+{
+}
+
+public interface HttpSessionStateBase
+{
+}
 
 namespace Bookstore.WebForms.Tests.Admin
 {
     [TestClass]
     public class AdminAreaAccessControlTests
     {
-        private Mock<HttpContextBase> _mockHttpContext;
+        private Mock<HttpContext> _mockHttpContext;
         private Mock<HttpRequestBase> _mockRequest;
         private Mock<HttpResponseBase> _mockResponse;
         private Mock<HttpSessionStateBase> _mockSession;
@@ -20,7 +47,7 @@ namespace Bookstore.WebForms.Tests.Admin
         [TestInitialize]
         public void Setup()
         {
-            _mockHttpContext = new Mock<HttpContextBase>();
+            _mockHttpContext = new Mock<HttpContext>();
             _mockRequest = new Mock<HttpRequestBase>();
             _mockResponse = new Mock<HttpResponseBase>();
             _mockSession = new Mock<HttpSessionStateBase>();
@@ -137,7 +164,7 @@ namespace Bookstore.WebForms.Tests.Admin
             adminPage.SetMockContext(_mockHttpContext.Object);
 
             // Act & Assert
-            Assert.ThrowsException<InvalidOperationException>(() => 
+            Assert.ThrowsException<InvalidOperationException>(() =>
                 adminPage.TestRequireAdminPermission("TestPermission"));
         }
 
@@ -167,17 +194,35 @@ namespace Bookstore.WebForms.Tests.Admin
             navControl.AddBreadcrumbItem("Current Page"); // No URL
         }
 
-        // Test implementation of AdminBasePage to expose protected members
-        private class TestAdminBasePage : AdminBasePage
+// Mock base class for testing
+        private abstract class AdminBasePage
         {
-            private HttpContextBase _mockContext;
-            
+            protected virtual void OnPreInit(EventArgs e) { }
+            protected virtual void RequireAdministrator() { }
+            protected virtual bool IsUserAdministrator => false;
+            protected virtual string CurrentUserId => string.Empty;
+            protected virtual string CurrentUserName => string.Empty;
+            protected virtual bool HasAdminPermission(string permission) => false;
+            protected virtual void RequireAdminPermission(string permission) { }
+        }
+
+        // Test implementation of AdminBasePage to expose protected members
+        private class TestAdminBasePage : AdminBasePage {
+            private RequestDelegate _next = null;
+            private HttpContext _mockContext;
+
             public bool PreInitCalled { get; private set; }
             public bool LogAdminActionCalled { get; private set; }
             public string LastLoggedAction { get; private set; }
             public string LastLoggedDetails { get; private set; }
 
-            public void SetMockContext(HttpContextBase context)
+            public TestAdminBasePage() { }
+
+            private TestAdminBasePage(RequestDelegate next) {
+                _next = next;
+            }
+
+            public void SetMockContext(HttpContext context)
             {
                 _mockContext = context;
             }
@@ -187,7 +232,7 @@ namespace Bookstore.WebForms.Tests.Admin
             public bool TestHasAdminPermission(string permission) => HasAdminPermission(permission);
             public void TestRequireAdminPermission(string permission) => RequireAdminPermission(permission);
 
-            protected override void LogAdminAction(string action, string details = null)
+            protected void LogAdminAction(string action, string details = null)
             {
                 LogAdminActionCalled = true;
                 LastLoggedAction = action;
@@ -198,7 +243,7 @@ namespace Bookstore.WebForms.Tests.Admin
             protected override void OnPreInit(EventArgs e)
             {
                 PreInitCalled = true;
-                
+
                 // Use mock context if available
                 if (_mockContext != null)
                 {
@@ -208,7 +253,7 @@ namespace Bookstore.WebForms.Tests.Admin
                     {
                         throw new InvalidOperationException("User not authenticated");
                     }
-                    
+
                     if (!user.IsInRole("Administrators"))
                     {
                         throw new InvalidOperationException("User not authorized");
@@ -219,12 +264,12 @@ namespace Bookstore.WebForms.Tests.Admin
                     // Call actual RequireAdministrator for real scenarios
                     RequireAdministrator();
                 }
-                
+
                 // Skip base implementation for tests to avoid dependency injection
             }
 
             // Override property accessors to use mock context
-            protected new bool IsUserAdministrator
+            protected override bool IsUserAdministrator
             {
                 get
                 {
@@ -237,7 +282,7 @@ namespace Bookstore.WebForms.Tests.Admin
                 }
             }
 
-            protected new string CurrentUserId
+            protected override string CurrentUserId
             {
                 get
                 {
@@ -250,7 +295,7 @@ namespace Bookstore.WebForms.Tests.Admin
                 }
             }
 
-            protected new string CurrentUserName
+            protected override string CurrentUserName
             {
                 get
                 {

@@ -1,0 +1,249 @@
+@namespace Bookstore.WebForms.Components.Pages.Unauthorized
+
+@page "/Unauthorized"
+@using Microsoft.Extensions.Logging
+@using Microsoft.AspNetCore.Http
+@using System
+@inject ILogger<Unauthorized> Logger
+@inject NavigationManager NavigationManager
+@inject IHttpContextAccessor HttpContextAccessor
+@rendermode InteractiveServer
+
+<div class="container">
+    <div class="row">
+        <div class="col-md-8 col-md-offset-2">
+            <div class="unauthorized-page">
+                <h1 class="unauthorized-title">Access Denied</h1>
+                <h2 class="unauthorized-subtitle">403 - Forbidden</h2>
+                
+                <div class="unauthorized-message">
+                    <p>You don't have permission to access this resource.</p>
+                    <div>@((MarkupString)UnauthorizedDetailsText)</div>
+                </div>
+                
+                @if (ShowLoginPanel)
+                {
+                    <div class="login-suggestion">
+                        <div class="alert alert-info">
+                            <h4><i class="fa fa-info-circle"></i> Not logged in?</h4>
+                            <p>You may need to log in to access this page.</p>
+                            <a href="@LoginUrl" class="btn btn-info">
+                                <i class="fa fa-sign-in"></i> Log In
+                            </a>
+                        </div>
+                    </div>
+                }
+                
+                @if (ShowInsufficientRolePanel)
+                {
+                    <div class="role-suggestion">
+                        <div class="alert alert-warning">
+                            <h4><i class="fa fa-exclamation-triangle"></i> Insufficient Privileges</h4>
+                            <p>Your current account doesn't have the required permissions to access this resource.</p>
+                            <p>If you believe this is an error, please contact an administrator.</p>
+                        </div>
+                    </div>
+                }
+                
+                <div class="unauthorized-actions">
+                    <a href="/" class="btn btn-primary">
+                        <i class="fa fa-home"></i> Return to Home
+                    </a>
+                    
+                    <button class="btn btn-default" @onclick="@(() => NavigationManager.NavigateTo(NavigationManager.Uri, true))">Go Back</button>
+                    
+                    @if (ShowLogoutPanel)
+                    {
+                        <button class="btn btn-warning" @onclick="LogoutButton_Click">Log Out</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .unauthorized-page {
+        text-align: center;
+        padding: 50px 0;
+    }
+    
+    .unauthorized-title {
+        font-size: 3em;
+        color: #f0ad4e;
+        margin-bottom: 10px;
+    }
+    
+    .unauthorized-subtitle {
+        font-size: 1.5em;
+        color: #666;
+        margin-bottom: 30px;
+    }
+    
+    .unauthorized-message {
+        font-size: 1.2em;
+        margin-bottom: 30px;
+    }
+    
+    .login-suggestion, .role-suggestion {
+        text-align: left;
+        margin: 20px 0;
+    }
+    
+    .unauthorized-actions {
+        margin-top: 30px;
+    }
+    
+    .unauthorized-actions .btn {
+        margin: 0 10px;
+    }
+    
+    .alert {
+        text-align: left;
+    }
+    
+    .requested-resource {
+        font-family: monospace;
+        background-color: #f5f5f5;
+        padding: 10px;
+        border-radius: 4px;
+        margin: 10px 0;
+        word-break: break-all;
+    }
+</style>
+
+@code {
+    private string UnauthorizedDetailsText { get; set; } = "";
+    private bool ShowLoginPanel { get; set; } = false;
+    private bool ShowInsufficientRolePanel { get; set; } = false;
+    private bool ShowLogoutPanel { get; set; } = false;
+    private string LoginUrl { get; set; } = "~/Login";
+    private RequestDelegate _next = null;
+    private string CurrentUserId => ""; // Replace with your actual user ID retrieval logic
+    private bool IsUserAuthenticated => HttpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false;
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            InitializeUnauthorizedPage();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error occurred while loading unauthorized page");
+            // Fallback error handling
+            UnauthorizedDetailsText = "<p>An error occurred while displaying the access denied page.</p>";
+        }
+    }
+
+    private void InitializeUnauthorizedPage()
+    {
+        // Set the HTTP status code to 403 (this will need to be handled in middleware)
+        HttpContextAccessor.HttpContext.Response.StatusCode = 403;
+
+        // Get the requested resource and reason for denial
+        var requestedUrl = NavigationManager.Uri ?? "Unknown URL";
+        var uri = new Uri(NavigationManager.Uri);
+        var queryParams = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        var returnUrl = queryParams["ReturnUrl"];
+        var reason = queryParams["reason"];
+
+        // Display the requested resource to the user
+        UnauthorizedDetailsText = $"<p class=\"requested-resource\">Requested resource: <strong>{System.Net.WebUtility.HtmlEncode(requestedUrl)}</strong></p>";
+
+        // Determine the type of authorization failure and show appropriate guidance
+        if (!IsUserAuthenticated)
+        {
+            // User is not logged in
+            ShowLoginPanel = true;
+            
+            // Set the return URL for login
+            if (!string.IsNullOrEmpty(returnUrl))
+            {
+                LoginUrl = $"/Login?ReturnUrl={Uri.EscapeDataString(returnUrl)}";
+            }
+            else
+            {
+                LoginUrl = $"/Login?ReturnUrl={Uri.EscapeDataString(NavigationManager.Uri)}";
+            }
+
+            Logger.LogWarning("Unauthorized access attempt - User not authenticated: {RequestedUrl}, IP: {ClientIP}", 
+                requestedUrl, GetClientIPAddress());
+        }
+        else
+        {
+            // User is logged in but doesn't have sufficient privileges
+            ShowInsufficientRolePanel = true;
+            ShowLogoutPanel = true;
+
+            Logger.LogWarning("Unauthorized access attempt - Insufficient privileges: User: {UserId}, Requested: {RequestedUrl}, IP: {ClientIP}", 
+                CurrentUserId, requestedUrl, GetClientIPAddress());
+        }
+
+        // Log additional context if reason is provided
+        if (!string.IsNullOrEmpty(reason))
+        {
+            Logger.LogInformation("Authorization failure reason: {Reason}", reason);
+        }
+    }
+
+    private void LogoutButton_Click()
+    {
+        try
+        {
+            Logger.LogInformation("User {UserId} logging out from unauthorized page", CurrentUserId);
+            
+            // Clear authentication - replace with your actual logout logic
+            // AuthorizationHelper.SignOut();
+            
+            // Redirect to home page
+            NavigationManager.NavigateTo("/");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error occurred during logout from unauthorized page");
+            NavigationManager.NavigateTo("/");
+        }
+    }
+
+    private string GetClientIPAddress()
+    {
+        try
+        {
+            var httpContext = HttpContextAccessor.HttpContext;
+            if (httpContext == null) return "Unknown";
+
+            // Try to get the real IP address, considering proxies and load balancers
+            string ipAddress = null;
+            
+            // Check X-Forwarded-For header
+            if (httpContext.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedFor))
+            {
+                ipAddress = forwardedFor.FirstOrDefault()?.Split(',')[0].Trim();
+            }
+            
+            // Check X-Real-IP header if X-Forwarded-For was not available
+            if (string.IsNullOrEmpty(ipAddress) && httpContext.Request.Headers.TryGetValue("X-Real-IP", out var realIp))
+            {
+                ipAddress = realIp.FirstOrDefault();
+            }
+            
+            // Fall back to connection remote IP address
+            if (string.IsNullOrEmpty(ipAddress))
+            {
+                ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+            }
+            
+            return ipAddress ?? "Unknown";
+        }
+        catch
+        {
+            return "Unknown";
+        }
+    }
+
+    public Unauthorized(RequestDelegate next = null)
+    {
+        _next = next;
+    }
+}

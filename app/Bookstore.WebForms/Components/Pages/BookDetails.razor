@@ -1,0 +1,279 @@
+@namespace Bookstore.WebForms.Components.Pages.BookDetails
+
+@page "/BookDetails"
+@using Bookstore.Domain.Books
+@using Bookstore.Domain.Carts
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.Logging
+@inject IBookService BookService
+@inject IShoppingCartService ShoppingCartService
+@inject NavigationManager NavigationManager
+@inject ILogger<BookDetails> Logger
+@inject IHttpContextAccessor HttpContextAccessor
+@rendermode InteractiveServer
+
+<div class="panel-body">
+    @if (showNotification)
+    {
+        <div id="notificationPanel" class="alert alert-info">
+            @notificationMessage
+        </div>
+    }
+
+    @if (bookFound)
+    {
+        <h1>@currentBook.Name</h1>
+        <br>
+        
+        <div class="container">
+            <div class="row">
+                <div class="col">
+                    <div class="media">
+                        <img src="@(string.IsNullOrEmpty(currentBook.CoverImageUrl) ? "/Content/images/default_c.jpg" : currentBook.CoverImageUrl)" 
+                             class="mr-3" 
+                             alt="@($"Cover image for {currentBook.Name}")"
+                             onerror="this.onerror=null;this.src='/Content/images/default_c.jpg';" 
+                             style="width: 135px;height: 200px;" />
+                        
+                        <div class="media-body">
+                            <table class="table">
+                                <tbody>
+                                    <tr>
+                                        <th scope="col">Title</th>
+                                        <td>@currentBook.Name</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Author</th>
+                                        <td>@(!string.IsNullOrEmpty(currentBook.Author) ? currentBook.Author : "No Author")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Publisher</th>
+                                        <td>@(currentBook.Publisher?.Text ?? "Publisher not found")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">ISBN</th>
+                                        <td>@(!string.IsNullOrEmpty(currentBook.ISBN) ? currentBook.ISBN : "N/A")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Genre</th>
+                                        <td>@(currentBook.Genre?.Text ?? "N/A")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Type</th>
+                                        <td>@(currentBook.BookType?.Text ?? "N/A")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Condition</th>
+                                        <td>@(currentBook.Condition?.Text ?? "N/A")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Price</th>
+                                        <td>@currentBook.Price.ToString("C")</td>
+                                    </tr>
+                                    <tr>
+                                        <th scope="col">Availability</th>
+                                        <td>
+                                            @if (currentBook.Quantity > 0)
+                                            {
+                                                <span class="text-success">In Stock (@currentBook.Quantity available)</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-danger">Out of Stock</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                    @if (!string.IsNullOrEmpty(currentBook.Summary))
+                                    {
+                                        <tr>
+                                            <th scope="col">Description</th>
+                                            <td>@currentBook.Summary</td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        <tr>
+                                            <th scope="col">Description</th>
+                                            <td>No description found.</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col">
+                    @if (currentBook.Quantity > 0)
+                    {
+                        <button class="btn btn-primary me-2" @onclick="AddToCart">Add to Cart</button>
+                        <button class="btn btn-outline-secondary" @onclick="AddToWishlist">Add to Wishlist</button>
+                    }
+                    
+                    <div class="mt-3">
+                        <a href="@backToSearchUrl" class="btn btn-link">
+                            ← Back to Search Results
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <h3>Book not found.</h3>
+        <p>The requested book could not be found. It may have been removed or the link may be incorrect.</p>
+        <a href="/Search" class="btn btn-primary">
+            Browse Books
+        </a>
+    }
+</div>
+
+@code {
+    private Book currentBook;
+    private bool bookFound = false;
+    private bool showNotification = false;
+    private string notificationMessage = "";
+    private string backToSearchUrl = "/Search";
+    private int bookId = 0;
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "id")]
+    public int? Id { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "searchString")]
+    public string SearchString { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "sortBy")]
+    public string SortBy { get; set; }
+
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "pageIndex")]
+    public string PageIndex { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializePageAsync();
+    }
+
+    private async Task InitializePageAsync()
+    {
+        if (Id.HasValue && Id.Value > 0)
+        {
+            bookId = Id.Value;
+            await LoadBookDetailsAsync();
+        }
+        else
+        {
+            bookFound = false;
+        }
+
+        // Build back to search URL with parameters
+        if (!string.IsNullOrEmpty(SearchString) || !string.IsNullOrEmpty(SortBy) || !string.IsNullOrEmpty(PageIndex))
+        {
+            var parameters = new List<string>();
+            
+            if (!string.IsNullOrEmpty(SearchString))
+                parameters.Add($"searchString={Uri.EscapeDataString(SearchString)}");
+            if (!string.IsNullOrEmpty(SortBy))
+                parameters.Add($"sortBy={Uri.EscapeDataString(SortBy)}");
+            if (!string.IsNullOrEmpty(PageIndex))
+                parameters.Add($"pageIndex={Uri.EscapeDataString(PageIndex)}");
+            
+            backToSearchUrl = "/Search?" + string.Join("&", parameters);
+        }
+    }
+
+    private async Task LoadBookDetailsAsync()
+    {
+        try
+        {
+            var book = await BookService.GetBookAsync(bookId);
+            
+            if (book != null)
+            {
+                currentBook = book;
+                bookFound = true;
+            }
+            else
+            {
+                bookFound = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, $"Error loading book details for ID: {bookId}");
+            ShowNotification("An error occurred while loading book details. Please try again.");
+            bookFound = false;
+        }
+    }
+
+    private async Task AddToCart()
+    {
+        if (currentBook == null || currentBook.Quantity <= 0)
+        {
+            ShowNotification("This book is currently out of stock.");
+            return;
+        }
+
+        try
+        {
+            var dto = new AddToShoppingCartDto(
+                GetShoppingCartCorrelationId(), 
+                currentBook.Id, 
+                1);
+
+            await ShoppingCartService.AddToShoppingCartAsync(dto);
+            
+            ShowNotification("Item added to shopping cart successfully!");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, $"Error adding book {currentBook.Id} to cart");
+            ShowNotification("An error occurred while adding the item to your cart. Please try again.");
+        }
+    }
+
+    private async Task AddToWishlist()
+    {
+        if (currentBook == null)
+        {
+            ShowNotification("Unable to add item to wishlist.");
+            return;
+        }
+
+        try
+        {
+            var dto = new AddToWishlistDto(
+                GetShoppingCartCorrelationId(), 
+                currentBook.Id);
+
+            await ShoppingCartService.AddToWishlistAsync(dto);
+            
+            ShowNotification("Item added to wishlist successfully!");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, $"Error adding book {currentBook.Id} to wishlist");
+            ShowNotification("An error occurred while adding the item to your wishlist. Please try again.");
+        }
+    }
+
+    private void ShowNotification(string message)
+    {
+        notificationMessage = message;
+        showNotification = true;
+        StateHasChanged();
+    }
+
+    // Helper method to get shopping cart correlation ID
+    private string GetShoppingCartCorrelationId()
+    {
+        // This is a simplified implementation - you may need to adjust based on your actual implementation
+        return HttpContextAccessor.HttpContext?.Request.Cookies["ShoppingCartId"] ?? Guid.NewGuid().ToString();
+    }
+}

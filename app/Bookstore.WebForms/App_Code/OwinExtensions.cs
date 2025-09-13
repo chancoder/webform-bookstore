@@ -1,6 +1,7 @@
-using System.Web;
-using Microsoft.Owin;
-using Microsoft.Owin.Security;
+using Microsoft.AspNetCore.Owin;
+
+using Microsoft.AspNetCore.Http;
+
 
 namespace Bookstore.WebForms
 {
@@ -19,15 +20,8 @@ namespace Bookstore.WebForms
             return StateManagement.SessionManager.ShoppingCartCorrelationId;
         }
 
-        /// <summary>
-        /// Gets the shopping cart correlation ID from HttpContextBase
-        /// </summary>
-        /// <param name="context">The HttpContextBase</param>
-        /// <returns>The correlation ID</returns>
-        public static string GetShoppingCartCorrelationId(this HttpContextBase context)
-        {
-            return StateManagement.SessionManager.ShoppingCartCorrelationId;
-        }
+        // Method removed as it was a duplicate of the method above
+        // The HttpContextBase type is not used in ASP.NET Core
     }
 
     /// <summary>

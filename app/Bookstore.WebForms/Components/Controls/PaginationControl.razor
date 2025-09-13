@@ -1,0 +1,150 @@
+@namespace Bookstore.WebForms.Components.Controls.PaginationControl
+
+@using Microsoft.Extensions.Logging
+@inject ILogger<PaginationControl> Logger
+@rendermode InteractiveServer
+
+@if (PaginationModel != null && PaginationModel.TotalPages > 1)
+{
+    <nav aria-label="Page navigation">
+        <ul class="pagination mb-0">
+            <li class="page-item">
+                <button class="page-link @(PaginationData.HasPreviousPage ? "" : "disabled")"
+                        @onclick="PreviousButton_Click"
+                        disabled="@(!PaginationData.HasPreviousPage)">
+                    Previous
+                </button>
+            </li>
+
+            @foreach (var pageButton in GeneratePageButtons())
+            {
+                <li class="page-item">
+                    <button class="page-link"
+                            @onclick="@(() => GoToPage(pageButton.PageNumber))"
+                            disabled="@pageButton.IsCurrentPage">
+                        @pageButton.PageNumber
+                    </button>
+                </li>
+            }
+
+            <li class="page-item">
+                <button class="page-link @(PaginationData.HasNextPage ? "" : "disabled")"
+                        @onclick="NextButton_Click"
+                        disabled="@(!PaginationData.HasNextPage)">
+                    Next
+                </button>
+            </li>
+        </ul>
+    </nav>
+
+    <div class="pagination-info mt-2">
+        <small class="text-muted">
+            Showing page @PaginationModel.CurrentPage
+            of @PaginationModel.TotalPages
+            (@PaginationModel.TotalItems total items)
+        </small>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public PaginationData PaginationModel { get; set; }
+
+    [Parameter]
+    public EventCallback<PageChangedEventArgs> OnPageChanged { get; set; }
+
+    [Parameter]
+    public int MaxVisiblePages { get; set; } = 5;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+    }
+
+    private List<PageButtonData> GeneratePageButtons()
+    {
+        var buttons = new List<PageButtonData>();
+
+        int startPage = Math.Max(1, PaginationModel.CurrentPage - MaxVisiblePages / 2);
+        int endPage = Math.Min(PaginationModel.TotalPages, startPage + MaxVisiblePages - 1);
+
+        // Adjust start page if we're near the end
+        if (endPage - startPage + 1 < MaxVisiblePages)
+        {
+            startPage = Math.Max(1, endPage - MaxVisiblePages + 1);
+        }
+
+        for (int i = startPage; i <= endPage; i++)
+        {
+            buttons.Add(new PageButtonData
+            {
+                PageNumber = i,
+                IsCurrentPage = i == PaginationData.CurrentPage
+            });
+        }
+
+        return buttons;
+    }
+
+    private async Task PreviousButton_Click()
+    {
+        if (PaginationModel.HasPreviousPage)
+        {
+            await OnPageChanged.InvokeAsync(new PageChangedEventArgs(PaginationModel.CurrentPage - 1));
+        }
+    }
+
+    private async Task NextButton_Click()
+    {
+        if (PaginationModel.HasNextPage)
+        {
+            await OnPageChanged.InvokeAsync(new PageChangedEventArgs(PaginationModel.CurrentPage + 1));
+        }
+    }
+
+    private async Task GoToPage(int pageNumber)
+    {
+        await OnPageChanged.InvokeAsync(new PageChangedEventArgs(pageNumber));
+    }
+
+    public void SetPaginationData(int currentPage, int totalPages, bool hasPreviousPage, bool hasNextPage)
+    {
+        PaginationModel = new PaginationData
+        {
+            CurrentPage = currentPage,
+            TotalPages = totalPages,
+            HasPreviousPage = hasPreviousPage,
+            HasNextPage = hasNextPage,
+            TotalItems = 0, // Will be calculated if needed
+            PageSize = 10 // Default page size
+        };
+    }
+
+    public class PaginationData
+    {
+        public int CurrentPage { get; set; }
+        public int TotalPages { get; set; }
+        public int TotalItems { get; set; }
+        public int PageSize { get; set; }
+        public bool HasPreviousPage { get; set; }
+        public bool HasNextPage { get; set; }
+    }
+
+    public class PageButtonData
+    {
+        public int PageNumber { get; set; }
+        public bool IsCurrentPage { get; set; }
+    }
+
+    public class PageChangedEventArgs : EventArgs
+    {
+        public int NewPageNumber { get; }
+        public int NewPageIndex { get; }
+
+        public PageChangedEventArgs(int newPageNumber)
+        {
+            NewPageNumber = newPageNumber;
+            NewPageIndex = newPageNumber; // For compatibility
+        }
+    }
+}

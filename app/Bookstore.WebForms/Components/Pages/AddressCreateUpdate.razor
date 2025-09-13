@@ -1,0 +1,266 @@
+@namespace Bookstore.WebForms.Components.Pages.AddressCreateUpdate
+
+@page "/AddressCreateUpdate"
+@using Bookstore.Domain.Addresses
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Logging
+@inject IAddressService AddressService
+@inject NavigationManager NavigationManager
+@inject ILogger<AddressCreateUpdate> Logger
+@rendermode InteractiveServer
+
+<div class="panel-body">
+    <h1>Create / Update Address</h1>
+    <br />
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="text-danger">@errorMessage</div>
+    }
+
+    <EditForm Model="@address" OnValidSubmit="SaveAddress" FormName="addressForm">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" />
+
+        <div class="form-group">
+            <label for="addressLine1">Address Line 1</label>
+            <InputText id="addressLine1" @bind-Value="address.AddressLine1" class="form-control" />
+            <ValidationMessage For="@(() => address.AddressLine1)" class="text-danger" />
+        </div>
+
+        <div class="form-group">
+            <label for="addressLine2">Address Line 2</label>
+            <InputText id="addressLine2" @bind-Value="address.AddressLine2" class="form-control" />
+        </div>
+
+        <div class="form-group">
+            <label for="city">City</label>
+            <InputText id="city" @bind-Value="address.City" class="form-control" />
+            <ValidationMessage For="@(() => address.City)" class="text-danger" />
+        </div>
+
+        <div class="form-group">
+            <label for="state">State</label>
+            <InputSelect id="state" @bind-Value="address.State" class="form-control">
+                <option value="">Select a state</option>
+                @foreach (var state in states)
+                {
+                    <option value="@state.Value">@state.Text</option>
+                }
+            </InputSelect>
+            <ValidationMessage For="@(() => address.State)" class="text-danger" />
+        </div>
+
+        <div class="form-group">
+            <label for="country">Country</label>
+            <InputText id="country" @bind-Value="address.Country" class="form-control" />
+            <ValidationMessage For="@(() => address.Country)" class="text-danger" />
+        </div>
+
+        <div class="form-group">
+            <label for="zipCode">Zipcode</label>
+            <InputText id="zipCode" @bind-Value="address.ZipCode" class="form-control" />
+            <ValidationMessage For="@(() => address.ZipCode)" class="text-danger" />
+        </div>
+
+        <center>
+            <div class="form-group">
+                <button type="submit" class="btn">Save</button>
+                <a href="@returnUrl" class="btn">Cancel</a>
+            </div>
+        </center>
+    </EditForm>
+</div>
+
+@code {
+    private AddressModel address = new AddressModel();
+    private List<StateOption> states = new List<StateOption>();
+    private string errorMessage;
+    private string returnUrl = "/Address";
+    private int? addressId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        PopulateStatesDropDown();
+
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("id", out var idParam))
+        {
+            if (int.TryParse(idParam, out int id))
+            {
+                addressId = id;
+                await LoadAddressAsync();
+            }
+        }
+
+        if (Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("returnUrl", out var returnUrlParam))
+        {
+            returnUrl = returnUrlParam;
+        }
+    }
+
+    private void PopulateStatesDropDown()
+    {
+        states.Clear();
+        states.Add(new StateOption { Text = "Alabama", Value = "AL" });
+        states.Add(new StateOption { Text = "Alaska", Value = "AK" });
+        states.Add(new StateOption { Text = "Arizona", Value = "AZ" });
+        states.Add(new StateOption { Text = "Arkansas", Value = "AR" });
+        states.Add(new StateOption { Text = "California", Value = "CA" });
+        states.Add(new StateOption { Text = "Colorado", Value = "CO" });
+        states.Add(new StateOption { Text = "Connecticut", Value = "CT" });
+        states.Add(new StateOption { Text = "Delaware", Value = "DE" });
+        states.Add(new StateOption { Text = "District Of Columbia", Value = "DC" });
+        states.Add(new StateOption { Text = "Florida", Value = "FL" });
+        states.Add(new StateOption { Text = "Georgia", Value = "GA" });
+        states.Add(new StateOption { Text = "Hawaii", Value = "HI" });
+        states.Add(new StateOption { Text = "Idaho", Value = "ID" });
+        states.Add(new StateOption { Text = "Illinois", Value = "IL" });
+        states.Add(new StateOption { Text = "Indiana", Value = "IN" });
+        states.Add(new StateOption { Text = "Iowa", Value = "IA" });
+        states.Add(new StateOption { Text = "Kansas", Value = "KS" });
+        states.Add(new StateOption { Text = "Kentucky", Value = "KY" });
+        states.Add(new StateOption { Text = "Louisiana", Value = "LA" });
+        states.Add(new StateOption { Text = "Maine", Value = "ME" });
+        states.Add(new StateOption { Text = "Maryland", Value = "MD" });
+        states.Add(new StateOption { Text = "Massachusetts", Value = "MA" });
+        states.Add(new StateOption { Text = "Michigan", Value = "MI" });
+        states.Add(new StateOption { Text = "Minnesota", Value = "MN" });
+        states.Add(new StateOption { Text = "Mississippi", Value = "MS" });
+        states.Add(new StateOption { Text = "Missouri", Value = "MO" });
+        states.Add(new StateOption { Text = "Montana", Value = "MT" });
+        states.Add(new StateOption { Text = "Nebraska", Value = "NE" });
+        states.Add(new StateOption { Text = "Nevada", Value = "NV" });
+        states.Add(new StateOption { Text = "New Hampshire", Value = "NH" });
+        states.Add(new StateOption { Text = "New Jersey", Value = "NJ" });
+        states.Add(new StateOption { Text = "New Mexico", Value = "NM" });
+        states.Add(new StateOption { Text = "New York", Value = "NY" });
+        states.Add(new StateOption { Text = "North Carolina", Value = "NC" });
+        states.Add(new StateOption { Text = "North Dakota", Value = "ND" });
+        states.Add(new StateOption { Text = "Ohio", Value = "OH" });
+        states.Add(new StateOption { Text = "Oklahoma", Value = "OK" });
+        states.Add(new StateOption { Text = "Oregon", Value = "OR" });
+        states.Add(new StateOption { Text = "Pennsylvania", Value = "PA" });
+        states.Add(new StateOption { Text = "Rhode Island", Value = "RI" });
+        states.Add(new StateOption { Text = "South Carolina", Value = "SC" });
+        states.Add(new StateOption { Text = "South Dakota", Value = "SD" });
+        states.Add(new StateOption { Text = "Tennessee", Value = "TN" });
+        states.Add(new StateOption { Text = "Texas", Value = "TX" });
+        states.Add(new StateOption { Text = "Utah", Value = "UT" });
+        states.Add(new StateOption { Text = "Vermont", Value = "VT" });
+        states.Add(new StateOption { Text = "Virginia", Value = "VA" });
+        states.Add(new StateOption { Text = "Washington", Value = "WA" });
+        states.Add(new StateOption { Text = "West Virginia", Value = "WV" });
+        states.Add(new StateOption { Text = "Wisconsin", Value = "WI" });
+        states.Add(new StateOption { Text = "Wyoming", Value = "WY" });
+    }
+
+    private async Task LoadAddressAsync()
+    {
+        try
+        {
+            var userSub = GetUserSub();
+            if (string.IsNullOrEmpty(userSub))
+            {
+                NavigationManager.NavigateTo("/Login");
+                return;
+            }
+
+            var addressData = await AddressService.GetAddressAsync(userSub, addressId.Value);
+            if (addressData != null)
+            {
+                address.AddressLine1 = addressData.AddressLine1;
+                address.AddressLine2 = addressData.AddressLine2;
+                address.City = addressData.City;
+                address.State = addressData.State;
+                address.Country = addressData.Country;
+                address.ZipCode = addressData.ZipCode;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading address");
+            ShowError("An error occurred while loading the address. Please try again.");
+            NavigationManager.NavigateTo(returnUrl);
+        }
+    }
+
+    private async Task SaveAddress()
+    {
+        try
+        {
+            var userSub = GetUserSub();
+            if (string.IsNullOrEmpty(userSub))
+            {
+                NavigationManager.NavigateTo("/Login");
+                return;
+            }
+
+            if (addressId.HasValue)
+            {
+                // Update existing address
+                var dto = new UpdateAddressDto(
+                    addressId.Value,
+                    address.AddressLine1,
+                    address.AddressLine2,
+                    address.City,
+                    address.State,
+                    address.Country,
+                    address.ZipCode,
+                    userSub);
+
+                await AddressService.UpdateAddressAsync(dto);
+            }
+            else
+            {
+                // Create new address
+                var dto = new CreateAddressDto(
+                    address.AddressLine1,
+                    address.AddressLine2,
+                    address.City,
+                    address.State,
+                    address.Country,
+                    address.ZipCode,
+                    userSub);
+
+                await AddressService.CreateAddressAsync(dto);
+            }
+
+            NavigationManager.NavigateTo(returnUrl);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error saving address");
+            ShowError("An error occurred while saving the address. Please try again.");
+        }
+    }
+
+    private string GetUserSub()
+    {
+        // Replace with your authentication logic to get the current user ID
+        return "user-id"; // TODO: Replace with actual user ID from authentication
+    }
+
+    private void ShowError(string message)
+    {
+        errorMessage = message;
+    }
+
+    // Model classes
+    private class AddressModel
+    {
+        public string AddressLine1 { get; set; }
+        public string AddressLine2 { get; set; }
+        public string City { get; set; }
+        public string State { get; set; }
+        public string Country { get; set; }
+        public string ZipCode { get; set; }
+    }
+
+    private class StateOption
+    {
+        public string Text { get; set; }
+        public string Value { get; set; }
+    }
+}

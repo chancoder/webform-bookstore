@@ -1,7 +1,10 @@
 using System;
-using System.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using System.Web;
+using HttpContext = System.Web.HttpContext;
+
 
 namespace Bookstore.WebForms.Tests.ErrorHandling
 {
@@ -12,7 +15,7 @@ namespace Bookstore.WebForms.Tests.ErrorHandling
         public void Error_Page_Should_Handle_Missing_Session_Data_Gracefully()
         {
             // Arrange
-            var mockContext = new Mock<HttpContextBase>();
+            var mockContext = new Mock<System.Web.HttpContext>();
             var mockSession = new Mock<HttpSessionStateBase>();
             var mockRequest = new Mock<HttpRequestBase>();
             var mockResponse = new Mock<HttpResponseBase>();
@@ -54,7 +57,7 @@ namespace Bookstore.WebForms.Tests.ErrorHandling
             {
                 // Verify that suspicious patterns are detected and logged
                 var lowerUrl = url.ToLowerInvariant();
-                
+
                 if (lowerUrl.Contains(".php") || lowerUrl.Contains(".jsp"))
                 {
                     Assert.IsTrue(true); // Would log "Possible attack or migration issue"

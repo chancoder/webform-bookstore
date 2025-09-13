@@ -1,23 +1,27 @@
 using System;
-using System.Web;
-using System.Web.UI;
+using Microsoft.AspNetCore.Http;
 using Autofac;
 using Autofac.Integration.Owin;
-using Microsoft.Owin;
 using Microsoft.Owin.Extensions;
-using Microsoft.Owin.Host.SystemWeb;
+using Microsoft.AspNetCore.Hosting;
 using NLog;
 using Bookstore.WebForms.StateManagement;
-using Bookstore.WebForms.Controls;
+using Microsoft.Owin;
+using System.Threading.Tasks;
+using HttpContext = Microsoft.AspNetCore.Http.HttpContext;
+using HttpRequest = Microsoft.AspNetCore.Http.HttpRequest;
+using Microsoft.AspNetCore.Http.Extensions;
+using Microsoft.AspNetCore.Owin;
+
 
 namespace Bookstore.WebForms
 {
     /// <summary>
     /// Base page class that provides dependency injection support for WebForms pages
     /// </summary>
-    public class BasePage : Page
-    {
-        private ILifetimeScope _lifetimeScope;
+    public class BasePage : StateManagement.Page     {
+RequestDelegate _next = null;        private ILifetimeScope _lifetimeScope;
+        public HttpContext Context { get; set; }
         private static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
         /// <summary>
@@ -31,7 +35,7 @@ namespace Bookstore.WebForms
                 {
                     try
                     {
-                        var owinContext = Context.GetOwinContext();
+                        var owinContext = Context.Features.Get<IOwinContext>();
                         _lifetimeScope = owinContext.GetAutofacLifetimeScope();
                     }
                     catch (Exception ex)
@@ -96,13 +100,13 @@ namespace Bookstore.WebForms
         }
 
         /// <summary>
-        /// Override PreInit to perform dependency injection setup and state management optimization
+        /// Perform dependency injection setup and state management optimization
         /// </summary>
         /// <param name="e">Event arguments</param>
-        protected override void OnPreInit(EventArgs e)
+        protected void OnPreInit(EventArgs e)
         {
-            base.OnPreInit(e);
-            
+            // base.OnPreInit(e) removed as we no longer inherit from Page
+
             try
             {
                 // Perform property injection on the current page instance
@@ -129,18 +133,18 @@ namespace Bookstore.WebForms
         }
 
         /// <summary>
-        /// Override PreRender to perform final ViewState optimizations
+        /// Perform final ViewState optimizations
         /// </summary>
         /// <param name="e">Event arguments</param>
-        protected override void OnPreRender(EventArgs e)
+        protected void OnPreRender(EventArgs e)
         {
-            base.OnPreRender(e);
-            
+            // base.OnPreRender(e) removed as we no longer inherit from Page
+
             try
             {
                 // Apply ViewState optimizations
                 ViewStateManager.OptimizePageViewState(this);
-                
+
                 // Log ViewState information in debug mode
                 if (Logger.IsDebugEnabled)
                 {
@@ -162,16 +166,15 @@ namespace Bookstore.WebForms
         }
 
         /// <summary>
-        /// Override Dispose to properly clean up the lifetime scope
+        /// Clean up the lifetime scope
         /// </summary>
-        public override void Dispose()
+        public void Dispose()
         {
             if (_lifetimeScope != null)
             {
                 _lifetimeScope.Dispose();
                 _lifetimeScope = null;
             }
-            base.Dispose();
         }
 
         /// <summary>
@@ -221,7 +224,7 @@ namespace Bookstore.WebForms
         /// </summary>
         protected void RequireAuthentication()
         {
-            AuthorizationHelper.RequireAuthentication(Request.RawUrl);
+            AuthorizationHelper.RequireAuthentication(Context.Request.GetEncodedUrl());
         }
 
         /// <summary>
@@ -230,7 +233,7 @@ namespace Bookstore.WebForms
         /// <param name="role">The required role</param>
         protected void RequireRole(string role)
         {
-            AuthorizationHelper.RequireRole(role, Request.RawUrl);
+            AuthorizationHelper.RequireRole(role, Context.Request.GetEncodedUrl());
         }
 
         /// <summary>
@@ -238,7 +241,7 @@ namespace Bookstore.WebForms
         /// </summary>
         protected void RequireAdministrator()
         {
-            AuthorizationHelper.RequireAdministrator(Request.RawUrl);
+            AuthorizationHelper.RequireAdministrator(Context.Request.GetEncodedUrl());
         }
 
         /// <summary>
@@ -295,13 +298,12 @@ namespace Bookstore.WebForms
         }
 
         /// <summary>
-        /// Override OnError to provide consistent page-level error handling
+        /// Provide consistent page-level error handling
         /// </summary>
         /// <param name="e">Event arguments</param>
-        protected override void OnError(EventArgs e)
+        protected void OnError(EventArgs e)
         {
-            // DISABLED FOR DEBUGGING - Let exceptions bubble up to see actual error
-            // base.OnError(e);
+            // Method implementation kept for compatibility
         }
 
         /// <summary>
@@ -321,12 +323,12 @@ namespace Bookstore.WebForms
             catch (Exception ex)
             {
                 Logger.Error(ex, "Error executing {ActionName} in {PageType}", actionName, this.GetType().Name);
-                
+
                 if (showErrorToUser)
                 {
                     ShowError(string.Format("An error occurred while {0}. Please try again.", actionName.ToLower()));
                 }
-                
+
                 return false;
             }
         }
@@ -349,12 +351,12 @@ namespace Bookstore.WebForms
             catch (Exception ex)
             {
                 Logger.Error(ex, "Error executing {ActionName} in {PageType}", actionName, this.GetType().Name);
-                
+
                 if (showErrorToUser)
                 {
                     ShowError(string.Format("An error occurred while {0}. Please try again.", actionName.ToLower()));
                 }
-                
+
                 return defaultValue;
             }
         }
@@ -370,12 +372,12 @@ namespace Bookstore.WebForms
             {
                 if (additionalData != null)
                 {
-                    Logger.Info("User action: {Action} - User: {UserId}, Page: {PageType}, Data: {@AdditionalData}", 
+                    Logger.Info("User action: {Action} - User: {UserId}, Page: {PageType}, Data: {@AdditionalData}",
                         action, CurrentUserId ?? "Anonymous", this.GetType().Name, additionalData);
                 }
                 else
                 {
-                    Logger.Info("User action: {Action} - User: {UserId}, Page: {PageType}", 
+                    Logger.Info("User action: {Action} - User: {UserId}, Page: {PageType}",
                         action, CurrentUserId ?? "Anonymous", this.GetType().Name);
                 }
             }
@@ -412,5 +414,6 @@ namespace Bookstore.WebForms
                 return false;
             }
         }
+        public BasePage(RequestDelegate next) {}
     }
 }

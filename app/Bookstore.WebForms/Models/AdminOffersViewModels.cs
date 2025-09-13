@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Web.UI.WebControls;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Bookstore.Domain;
 using Bookstore.Domain.Offers;
 using Bookstore.Domain.ReferenceData;
@@ -11,9 +11,9 @@ namespace Bookstore.WebForms.Models
     public class AdminOffersIndexViewModel : PaginatedViewModel<AdminOffersIndexListItemViewModel>
     {
         public OfferFilters Filters { get; set; } = new OfferFilters();
-        public List<ListItem> Genres { get; set; } = new List<ListItem>();
-        public List<ListItem> BookConditions { get; set; } = new List<ListItem>();
-        public List<ListItem> OfferStatuses { get; set; } = new List<ListItem>();
+        public List<SelectListItem> Genres { get; set; } = new List<SelectListItem>();
+        public List<SelectListItem> BookConditions { get; set; } = new List<SelectListItem>();
+        public List<SelectListItem> OfferStatuses { get; set; } = new List<SelectListItem>();
 
         public AdminOffersIndexViewModel() { }
 
@@ -44,21 +44,21 @@ namespace Bookstore.WebForms.Models
             TotalPages = offers.TotalPages;
             TotalItems = offers.TotalCount;
 
-            // Convert reference data to ListItems for WebForms dropdowns
+            // Convert reference data to SelectListItem for ASP.NET Core dropdowns
             Genres = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Genre)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem(x.Text, x.Id.ToString()))
                 .ToList();
-            
+
             BookConditions = referenceDataItems
                 .Where(x => x.DataType == ReferenceDataType.Condition)
-                .Select(x => new ListItem(x.Text, x.Id.ToString()))
+                .Select(x => new SelectListItem(x.Text, x.Id.ToString()))
                 .ToList();
 
             // Create offer status dropdown items
             OfferStatuses = Enum.GetValues(typeof(OfferStatus))
                 .Cast<OfferStatus>()
-                .Select(status => new ListItem(status.ToString(), ((int)status).ToString()))
+                .Select(status => new SelectListItem(status.ToString(), ((int)status).ToString()))
                 .ToList();
         }
     }
@@ -75,7 +75,7 @@ namespace Bookstore.WebForms.Models
         public decimal OfferPrice { get; set; }
         public string Condition { get; set; }
         public string ISBN { get; set; }
-        
+
         public string OfferStatusText => OfferStatus.ToString();
         public string FormattedOfferPrice => OfferPrice.ToString("C");
         public string FormattedOfferDate => OfferDate.ToString("d");

@@ -1,41 +1,77 @@
 using System;
-using System.Web.UI;
 using NLog;
+using Microsoft.AspNetCore.Http;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Mvc.Razor;
+using Microsoft.AspNetCore.Http.Extensions;
+using System.Security.Claims;
 
 namespace Bookstore.WebForms
 {
     /// <summary>
     /// Base page class for admin pages that provides admin-specific functionality and authorization
     /// </summary>
-    public abstract class AdminBasePage : BasePage
-    {
+    public abstract class AdminBasePage : RazorPage {
+        protected RequestDelegate _next = null;
         protected static readonly Logger Logger = LogManager.GetCurrentClassLogger();
 
         /// <summary>
-        /// Override PreInit to perform admin authorization checks before dependency injection
+        /// Perform admin authorization checks during initialization
         /// </summary>
-        /// <param name="e">Event arguments</param>
-        protected override void OnPreInit(EventArgs e)
+        public virtual void Initialize()
         {
             // Perform admin authorization check first
             RequireAdministrator();
-            
-            // Call base PreInit for dependency injection
-            base.OnPreInit(e);
-            
-            Logger.Debug("Admin page {PageType} initialized for user {UserId}", 
+
+            Logger.Debug("Admin page {PageType} initialized for user {UserId}",
                 this.GetType().Name, CurrentUserId);
         }
 
         /// <summary>
-        /// Override Load to perform admin-specific initialization
+        /// Checks if the current user is an administrator and redirects to login if not
+        /// </summary>
+        protected virtual void RequireAdministrator()
+        {
+            if (!IsAuthenticated || !HasAdminPermission("Administrator"))
+            {
+                Logger.Warn("Non-administrator attempted to access admin page {PageType}",
+                    this.GetType().Name);
+
+                ShowError("Administrator access required.");
+                HttpContext.Response.Redirect("~/Login.aspx?ReturnUrl=" + HttpContext.Request.GetEncodedUrl());
+            }
+        }
+
+        /// <summary>
+        /// Gets whether the current user is authenticated
+        /// </summary>
+        protected virtual bool IsAuthenticated
+        {
+            get { return HttpContext.User?.Identity?.IsAuthenticated ?? false; }
+        }
+
+        /// <summary>
+        /// Gets whether the current user is an administrator
+        /// </summary>
+        protected virtual bool IsUserAdministrator
+        {
+            get
+            {
+                // Implementation would typically check roles or claims
+                // This is a placeholder implementation
+                return IsAuthenticated && HttpContext.User.Identity.Name.EndsWith("@admin");
+            }
+        }
+
+        /// <summary>
+        /// Perform admin-specific initialization
         /// </summary>
         /// <param name="e">Event arguments</param>
-        protected override void OnLoad(EventArgs e)
+        protected void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            
-            if (!IsPostBack)
+
+            if (!IsPostRequest)
             {
                 InitializeAdminPage();
             }
@@ -63,7 +99,7 @@ namespace Bookstore.WebForms
                 {
                     logMessage += string.Format(" - Details: {0}", details);
                 }
-                
+
                 Logger.Info("Admin user {UserId} ({UserName}) performed action: {Action} on page {PageType}. Details: {Details}",
                     CurrentUserId, CurrentUserName, action, this.GetType().Name, details ?? "None");
             }
@@ -114,9 +150,9 @@ namespace Bookstore.WebForms
             {
                 Logger.Warn("Admin user {UserId} attempted to access page {PageType} without permission {Permission}",
                     CurrentUserId, this.GetType().Name, permission);
-                
+
                 ShowError("You do not have permission to perform this action.");
-                Response.Redirect("~/Admin/Dashboard.aspx");
+                HttpContext.Response.Redirect("~/Admin/Dashboard.aspx");
             }
         }
 
@@ -128,7 +164,7 @@ namespace Bookstore.WebForms
         {
             Logger.Warn("Admin page {PageType} showing error to user {UserId}: {ErrorMessage}",
                 this.GetType().Name, CurrentUserId, message);
-            
+
             base.ShowError(message);
         }
 
@@ -140,8 +176,29 @@ namespace Bookstore.WebForms
         {
             Logger.Info("Admin page {PageType} showing success to user {UserId}: {SuccessMessage}",
                 this.GetType().Name, CurrentUserId, message);
-            
+
             base.ShowSuccess(message);
         }
+        public AdminBasePage(RequestDelegate next)
+        {
+            _next = next;
+        }
+
+        protected new HttpContext HttpContext => ViewContext?.HttpContext;
+
+        /// <summary>
+        /// Gets the current user's ID
+        /// </summary>
+        protected string CurrentUserId => HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        /// <summary>
+        /// Gets the current user's name
+        /// </summary>
+        protected string CurrentUserName => HttpContext?.User?.Identity?.Name;
+
+        /// <summary>
+        /// Checks if the current request is a POST request
+        /// </summary>
+        protected bool IsPostRequest => HttpContext?.Request?.Method == "POST";
     }
 }

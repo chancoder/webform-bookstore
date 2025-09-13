@@ -1,0 +1,17 @@
+@namespace Bookstore.WebForms.Components.Pages.Minimal
+
+@page "/Minimal"
+@rendermode InteractiveServer
+@using System
+
+<h1>Minimal Test Page</h1>
+<p>This is a completely minimal page with no code-behind, no master page, no authentication.</p>
+<p>Current time: @DateTime.Now.ToString()</p>
+<p>If you can see this, the basic Blazor infrastructure is working.</p>
+
+<h2>Test Links</h2>
+<ul>
+    <li><a href="Minimal">Reload this page</a></li>
+    <li><a href="SimpleTest">Simple Test Page</a></li>
+    <li><a href="Test">Test Page</a></li>
+</ul>

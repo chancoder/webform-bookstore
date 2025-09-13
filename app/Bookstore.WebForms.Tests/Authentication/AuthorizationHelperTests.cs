@@ -1,26 +1,27 @@
 using System;
 using System.Security.Claims;
 using System.Security.Principal;
-using System.Web;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+
 
 namespace Bookstore.WebForms.Tests.Authentication
 {
     [TestClass]
     public class AuthorizationHelperTests
     {
-        private Mock<HttpContextBase> _mockHttpContext;
-        private Mock<HttpRequestBase> _mockRequest;
-        private Mock<HttpResponseBase> _mockResponse;
+        private Mock<HttpContext> _mockHttpContext;
+        private Mock<HttpRequest> _mockRequest;
+        private Mock<HttpResponse> _mockResponse;
 
         [TestInitialize]
         public void Setup()
         {
-            _mockHttpContext = new Mock<HttpContextBase>();
-            _mockRequest = new Mock<HttpRequestBase>();
-            _mockResponse = new Mock<HttpResponseBase>();
+            _mockHttpContext = new Mock<HttpContext>();
+            _mockRequest = new Mock<HttpRequest>();
+            _mockResponse = new Mock<HttpResponse>();
 
             _mockHttpContext.Setup(c => c.Request).Returns(_mockRequest.Object);
             _mockHttpContext.Setup(c => c.Response).Returns(_mockResponse.Object);
@@ -30,8 +31,7 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsAuthenticated_WhenUserIsNull_ReturnsFalse()
         {
             // Arrange
-            _mockHttpContext.Setup(c => c.User).Returns((IPrincipal)null);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _mockHttpContext.Setup(c => c.User).Returns((ClaimsPrincipal)null);
 
             // Act
             var result = AuthorizationHelper.IsAuthenticated();
@@ -44,8 +44,8 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsAuthenticated_WhenUserIdentityIsNull_ReturnsFalse()
         {
             // Arrange
-            var mockUser = new Mock<IPrincipal>();
-            mockUser.Setup(u => u.Identity).Returns((IIdentity)null);
+            var mockUser = new Mock<ClaimsPrincipal>();
+            mockUser.Setup(u => u.Identity).Returns((ClaimsIdentity)null);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);
 
             // Act
@@ -59,9 +59,9 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsAuthenticated_WhenUserIsNotAuthenticated_ReturnsFalse()
         {
             // Arrange
-            var mockIdentity = new Mock<IIdentity>();
+            var mockIdentity = new Mock<ClaimsIdentity>();
             mockIdentity.Setup(i => i.IsAuthenticated).Returns(false);
-            var mockUser = new Mock<IPrincipal>();
+            var mockUser = new Mock<ClaimsPrincipal>();
             mockUser.Setup(u => u.Identity).Returns(mockIdentity.Object);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);
 
@@ -76,9 +76,9 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsAuthenticated_WhenUserIsAuthenticated_ReturnsTrue()
         {
             // Arrange
-            var mockIdentity = new Mock<IIdentity>();
+            var mockIdentity = new Mock<ClaimsIdentity>();
             mockIdentity.Setup(i => i.IsAuthenticated).Returns(true);
-            var mockUser = new Mock<IPrincipal>();
+            var mockUser = new Mock<ClaimsPrincipal>();
             mockUser.Setup(u => u.Identity).Returns(mockIdentity.Object);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);
 
@@ -93,9 +93,9 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsInRole_WhenUserIsNotAuthenticated_ReturnsFalse()
         {
             // Arrange
-            var mockIdentity = new Mock<IIdentity>();
+            var mockIdentity = new Mock<ClaimsIdentity>();
             mockIdentity.Setup(i => i.IsAuthenticated).Returns(false);
-            var mockUser = new Mock<IPrincipal>();
+            var mockUser = new Mock<ClaimsPrincipal>();
             mockUser.Setup(u => u.Identity).Returns(mockIdentity.Object);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);
 
@@ -110,9 +110,9 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsInRole_WhenUserIsInRole_ReturnsTrue()
         {
             // Arrange
-            var mockIdentity = new Mock<IIdentity>();
+            var mockIdentity = new Mock<ClaimsIdentity>();
             mockIdentity.Setup(i => i.IsAuthenticated).Returns(true);
-            var mockUser = new Mock<IPrincipal>();
+            var mockUser = new Mock<ClaimsPrincipal>();
             mockUser.Setup(u => u.Identity).Returns(mockIdentity.Object);
             mockUser.Setup(u => u.IsInRole("Administrators")).Returns(true);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);
@@ -128,9 +128,9 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsAdministrator_WhenUserIsInAdministratorsRole_ReturnsTrue()
         {
             // Arrange
-            var mockIdentity = new Mock<IIdentity>();
+            var mockIdentity = new Mock<ClaimsIdentity>();
             mockIdentity.Setup(i => i.IsAuthenticated).Returns(true);
-            var mockUser = new Mock<IPrincipal>();
+            var mockUser = new Mock<ClaimsPrincipal>();
             mockUser.Setup(u => u.Identity).Returns(mockIdentity.Object);
             mockUser.Setup(u => u.IsInRole("Administrators")).Returns(true);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);
@@ -146,9 +146,9 @@ namespace Bookstore.WebForms.Tests.Authentication
         public void IsAdministrator_WhenUserIsInAdminRole_ReturnsTrue()
         {
             // Arrange
-            var mockIdentity = new Mock<IIdentity>();
+            var mockIdentity = new Mock<ClaimsIdentity>();
             mockIdentity.Setup(i => i.IsAuthenticated).Returns(true);
-            var mockUser = new Mock<IPrincipal>();
+            var mockUser = new Mock<ClaimsPrincipal>();
             mockUser.Setup(u => u.Identity).Returns(mockIdentity.Object);
             mockUser.Setup(u => u.IsInRole("Admin")).Returns(true);
             _mockHttpContext.Setup(c => c.User).Returns(mockUser.Object);

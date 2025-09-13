@@ -1,11 +1,13 @@
 using System;
-using System.Web;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Autofac;
 using Autofac.Integration.Owin;
-using Microsoft.Owin;
 using Bookstore.WebForms;
+using Microsoft.AspNetCore.Owin;
+using Microsoft.Owin;
+using Microsoft.AspNetCore.Http;
+
 
 namespace Bookstore.WebForms.Tests.DependencyInjection
 {
@@ -14,7 +16,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
     {
         private WebFormsDependencyResolver _resolver;
         private Mock<ILifetimeScope> _mockLifetimeScope;
-        private Mock<HttpContextBase> _mockHttpContext;
+        private Mock<HttpContext> _mockHttpContext;
         private Mock<IOwinContext> _mockOwinContext;
 
         [TestInitialize]
@@ -22,7 +24,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         {
             _resolver = new WebFormsDependencyResolver();
             _mockLifetimeScope = new Mock<ILifetimeScope>();
-            _mockHttpContext = new Mock<HttpContextBase>();
+            _mockHttpContext = new Mock<HttpContext>();
             _mockOwinContext = new Mock<IOwinContext>();
         }
 
@@ -31,7 +33,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         public void Resolve_Generic_WhenHttpContextIsNull_ThrowsInvalidOperationException()
         {
             // Arrange
-            HttpContext.Current = null;
+            // HttpContext is already null by default in the test
 
             // Act
             _resolver.Resolve<ITestService>();
@@ -42,7 +44,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         public void Resolve_ByType_WhenHttpContextIsNull_ThrowsInvalidOperationException()
         {
             // Arrange
-            HttpContext.Current = null;
+            // HttpContext is already null by default in the test
 
             // Act
             _resolver.Resolve(typeof(ITestService));
@@ -52,7 +54,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         public void TryResolve_Generic_WhenHttpContextIsNull_ReturnsFalse()
         {
             // Arrange
-            HttpContext.Current = null;
+            // HttpContext is already null by default in the test
 
             // Act
             ITestService result;
@@ -67,7 +69,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         public void TryResolve_ByType_WhenHttpContextIsNull_ReturnsFalse()
         {
             // Arrange
-            HttpContext.Current = null;
+            // HttpContext is already null by default in the test
 
             // Act
             object result;

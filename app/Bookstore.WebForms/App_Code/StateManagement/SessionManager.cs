@@ -1,6 +1,6 @@
 using System;
 using System.Web;
-using System.Web.SessionState;
+using Microsoft.AspNetCore.Http.Features;
 using NLog;
 
 namespace Bookstore.WebForms.StateManagement
@@ -338,7 +338,7 @@ namespace Bookstore.WebForms.StateManagement
         public string Theme { get; set; }
         public bool ShowOutOfStock { get; set; }
         public string Currency { get; set; }
-        
+
         public UserPreferences()
         {
             PageSize = 10;
@@ -365,7 +365,7 @@ namespace Bookstore.WebForms.StateManagement
         public bool InStockOnly { get; set; }
         public int PageNumber { get; set; }
         public int PageSize { get; set; }
-        
+
         public SearchCriteria()
         {
             PageNumber = 1;

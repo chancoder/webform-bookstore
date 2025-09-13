@@ -7,9 +7,22 @@ using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using NLog;
+using Microsoft.AspNetCore.Http;
+
 
 namespace Bookstore.WebForms.Tests.Pages
 {
+    // View model class used for book data presentation
+    public class HomeIndexItemViewModel
+    {
+        public int BookId { get; set; }
+        public string CoverImageUrl { get; set; }
+        public decimal BookPrice { get; set; }
+        public string BookName { get; set; }
+        public bool HasLowStockLevels { get; set; }
+        public bool IsOutOfStock { get; set; }
+    }
+
     [TestClass]
     public class DefaultPageTests
     {
@@ -142,7 +155,7 @@ namespace Bookstore.WebForms.Tests.Pages
 
             // Assert
             Assert.AreEqual(4, result.Count);
-            
+
             var firstBook = result.First();
             Assert.AreEqual(1, firstBook.BookId);
             Assert.AreEqual("Test Book 1", firstBook.BookName);
@@ -186,15 +199,17 @@ namespace Bookstore.WebForms.Tests.Pages
     }
 
     // Testable version of Default page that exposes internal methods and state for testing
-    public class TestableDefaultPage : Default
+    public class TestableDefaultPage
     {
+        private RequestDelegate _next = null;
         public bool BestSellersVisible { get; private set; }
         public bool NoBooksMessageVisible { get; private set; }
         public List<HomeIndexItemViewModel> BestSellersData { get; private set; } = new List<HomeIndexItemViewModel>();
         public bool HasError { get; private set; }
+        public IBookService BookService { get; set; }
 
-        // Override ShowError to track error state
-        protected override void ShowError(string message)
+        // Method to track error state
+        protected void ShowError(string message)
         {
             HasError = true;
             // Don't call base implementation to avoid UI dependencies in tests
@@ -212,7 +227,7 @@ namespace Bookstore.WebForms.Tests.Pages
                 }
 
                 var books = await BookService.ListBestSellingBooksAsync(4);
-                var bookViewModels = ConvertToViewModels(books);
+                var bookViewModels = TestConvertToViewModels(books);
 
                 if (bookViewModels.Any())
                 {
@@ -252,6 +267,15 @@ namespace Bookstore.WebForms.Tests.Pages
         {
             BestSellersVisible = false;
             NoBooksMessageVisible = true;
+        }
+
+        public TestableDefaultPage()
+        {
+        }
+
+        public TestableDefaultPage(RequestDelegate next)
+        {
+            _next = next;
         }
     }
 }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
-using System.Web.UI.WebControls;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Bookstore.Domain;
 using Bookstore.Domain.ReferenceData;
 
@@ -12,8 +12,8 @@ namespace Bookstore.WebForms.Models
     public class AdminReferenceDataIndexViewModel : PaginatedViewModel<AdminReferenceDataIndexListItemViewModel>
     {
         public ReferenceDataFilters Filters { get; set; } = new ReferenceDataFilters();
-        public List<ListItem> ReferenceDataTypes { get; set; } = new List<ListItem>();
-        
+        public List<SelectListItem> ReferenceDataTypes { get; set; } = new List<SelectListItem>();
+
         // Pagination properties
         public int PageIndex { get; set; }
         public int PageSize { get; set; }
@@ -22,12 +22,12 @@ namespace Bookstore.WebForms.Models
         public bool HasPreviousPage { get; set; }
         public List<int> PaginationButtons { get; set; } = new List<int>();
 
-        public AdminReferenceDataIndexViewModel() 
+        public AdminReferenceDataIndexViewModel()
         {
             // Create reference data type dropdown items
             ReferenceDataTypes = Enum.GetValues(typeof(ReferenceDataType))
                 .Cast<ReferenceDataType>()
-                .Select(type => new ListItem(type.ToString(), ((int)type).ToString()))
+                .Select(type => new SelectListItem(type.ToString(), ((int)type).ToString()))
                 .ToList();
         }
 
@@ -65,12 +65,12 @@ namespace Bookstore.WebForms.Models
 
     public class AdminReferenceDataCreateUpdateViewModel
     {
-        public AdminReferenceDataCreateUpdateViewModel() 
+        public AdminReferenceDataCreateUpdateViewModel()
         {
             // Create reference data type dropdown items
             DataTypes = Enum.GetValues(typeof(ReferenceDataType))
                 .Cast<ReferenceDataType>()
-                .Select(type => new ListItem(type.ToString(), ((int)type).ToString()))
+                .Select(type => new SelectListItem(type.ToString(), ((int)type).ToString()))
                 .ToList();
         }
 
@@ -91,7 +91,7 @@ namespace Bookstore.WebForms.Models
         [StringLength(100, ErrorMessage = "Text cannot exceed 100 characters")]
         public string Text { get; set; }
 
-        public List<ListItem> DataTypes { get; set; } = new List<ListItem>();
+        public List<SelectListItem> DataTypes { get; set; } = new List<SelectListItem>();
 
         public bool IsEditMode => Id > 0;
         public string PageTitle => IsEditMode ? "Update Reference Data" : "Create Reference Data";

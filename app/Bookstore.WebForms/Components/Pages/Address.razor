@@ -1,0 +1,195 @@
+@namespace Bookstore.WebForms.Components.Pages.Address
+
+@page "/Address"
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Authorization
+@using Bookstore.Domain.Addresses
+@using Microsoft.Extensions.Logging
+@inject IAddressService AddressService
+@inject NavigationManager NavigationManager
+@inject ILogger<Address> Logger
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@rendermode InteractiveServer
+
+<div class="panel-body">
+    <h1>Your Addresses</h1>
+    <div class="col-md-12 text-right">
+        <a href="@($"AddressCreateUpdate?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}")" class="btn">Create New Address</a>
+    </div>
+
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-xl-10 col-lg-12 col-md-9">
+                <div class="card o-hidden border-0 my-5">
+                    <div class="card-body p-0">
+                        @if (addresses != null)
+                        {
+                            <table class="table">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th>Address Line 1</th>
+                                        <th>Address Line 2</th>
+                                        <th>City</th>
+                                        <th>State</th>
+                                        <th>Country</th>
+                                        <th>Zipcode</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var address in addresses)
+                                    {
+                                        <tr>
+                                            <td>@address.AddressLine1</td>
+                                            <td>@address.AddressLine2</td>
+                                            <td>@address.City</td>
+                                            <td>@address.State</td>
+                                            <td>@address.Country</td>
+                                            <td>@address.ZipCode</td>
+                                            <td>
+                                                <a href="@($"AddressCreateUpdate?id={address.Id}&returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}")">Edit</a> |
+                                                <button @onclick="@(() => DeleteAddress(address.Id))" class="btn btn-link p-0">Delete</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        else
+                        {
+                            <p>Loading addresses...</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success">@successMessage</div>
+}
+
+@code {
+    private List<AddressViewModel> addresses;
+    private string errorMessage;
+    private string successMessage;
+
+    private class AddressViewModel
+    {
+        public int Id { get; set; }
+        public string AddressLine1 { get; set; }
+        public string AddressLine2 { get; set; }
+        public string City { get; set; }
+        public string State { get; set; }
+        public string Country { get; set; }
+        public string ZipCode { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAddressesAsync();
+    }
+
+    private async Task LoadAddressesAsync()
+    {
+        try
+        {
+            var userSub = await GetUserSub();
+            if (string.IsNullOrEmpty(userSub))
+            {
+                NavigationManager.NavigateTo($"Login?returnUrl={Uri.EscapeDataString(NavigationManager.Uri)}");
+                return;
+            }
+
+            var addressesData = await AddressService.GetAddressesAsync(userSub);
+            var addressList = addressesData.ToList();
+
+            addresses = addressList.Select(x => new AddressViewModel
+            {
+                Id = x.Id,
+                AddressLine1 = x.AddressLine1,
+                AddressLine2 = x.AddressLine2,
+                City = x.City,
+                State = x.State,
+                Country = x.Country,
+                ZipCode = x.ZipCode
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading addresses");
+            ShowError("An error occurred while loading your addresses. Please try again.");
+        }
+    }
+
+    private async Task DeleteAddress(int addressId)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", "Are you sure you want to delete this address?"))
+        {
+            return;
+        }
+
+        await DeleteAddressAsync(addressId);
+    }
+
+    private async Task DeleteAddressAsync(int addressId)
+    {
+        try
+        {
+            var userSub = await GetUserSub();
+            if (string.IsNullOrEmpty(userSub))
+            {
+                NavigationManager.NavigateTo("Login");
+                return;
+            }
+
+            var dto = new DeleteAddressDto(addressId, userSub);
+            await AddressService.DeleteAddressAsync(dto);
+            
+            ShowSuccess("Address deleted");
+            await LoadAddressesAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error deleting address");
+            ShowError("An error occurred while deleting the address. Please try again.");
+        }
+    }
+
+    private async Task<string> GetUserSub()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        
+        if (user.Identity.IsAuthenticated)
+        {
+            return user.FindFirst(c => c.Type == "sub")?.Value ?? 
+                   user.FindFirst(c => c.Type == "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier")?.Value;
+        }
+        
+        return null;
+    }
+
+    private void ShowError(string message)
+    {
+        errorMessage = message;
+        successMessage = null;
+    }
+
+    private void ShowSuccess(string message)
+    {
+        successMessage = message;
+        errorMessage = null;
+    }
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; }
+}

@@ -1,0 +1,308 @@
+@namespace Bookstore.WebForms.Components.Controls.AdminNavigationControl
+
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Logging
+@inject NavigationManager NavigationManager
+@inject ILogger<AdminNavigationControl> Logger
+@rendermode InteractiveServer
+
+<div class="admin-navigation">
+    <!-- Admin Breadcrumb Navigation -->
+    <nav aria-label="Admin breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="Admin/Dashboard">
+                    <i class="bi bi-house-door"></i> Admin Home
+                </a>
+            </li>
+            @foreach (var item in BreadcrumbItems)
+            {
+                if (string.IsNullOrEmpty(item.Url))
+                {
+                    <li class="breadcrumb-item active" aria-current="page">@item.Title</li>
+                }
+                else
+                {
+                    <li class="breadcrumb-item"><a href="@item.Url">@item.Title</a></li>
+                }
+            }
+        </ol>
+    </nav>
+
+    <!-- Admin Quick Actions -->
+    @if (ShowQuickActions)
+    {
+        <div class="admin-quick-actions mb-3">
+            <div class="btn-group" role="group" aria-label="Admin quick actions">
+                <button type="button" 
+                    class="@GetButtonClass("dashboard")" 
+                    @onclick="@(() => NavigateToPage("Admin/Dashboard"))">
+                    <i class="bi bi-speedometer2"></i> Dashboard
+                </button>
+                
+                <button type="button" 
+                    class="@GetButtonClass("orders")" 
+                    @onclick="@(() => NavigateToPage("Admin/Orders"))">
+                    <i class="bi bi-cart-check"></i> Orders
+                </button>
+                
+                <button type="button" 
+                    class="@GetButtonClass("inventory")" 
+                    @onclick="@(() => NavigateToPage("Admin/Inventory"))">
+                    <i class="bi bi-box-seam"></i> Inventory
+                </button>
+                
+                <button type="button" 
+                    class="@GetButtonClass("offers")" 
+                    @onclick="@(() => NavigateToPage("Admin/Offers"))">
+                    <i class="bi bi-tag"></i> Offers
+                </button>
+                
+                <button type="button" 
+                    class="@GetButtonClass("referencedata")" 
+                    @onclick="@(() => NavigateToPage("Admin/ReferenceData"))">
+                    <i class="bi bi-gear"></i> Reference Data
+                </button>
+            </div>
+        </div>
+    }
+
+    <!-- Admin Status Bar -->
+    @if (ShowStatusBar)
+    {
+        <div class="admin-status-bar alert alert-info py-2">
+            <div class="row align-items-center">
+                <div class="col-md-6">
+                    <small>
+                        <i class="bi bi-person-badge"></i>
+                        Logged in as: <strong>@AdminUserName</strong>
+                    </small>
+                </div>
+                <div class="col-md-6 text-end">
+                    <small>
+                        <i class="bi bi-clock"></i>
+                        Last activity: @LastActivity
+                    </small>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .admin-navigation {
+        margin-bottom: 1rem;
+    }
+    
+    .admin-quick-actions .btn {
+        margin-right: 0.25rem;
+    }
+    
+    .admin-status-bar {
+        border-left: 4px solid #0d6efd;
+    }
+    
+    .breadcrumb-item a {
+        text-decoration: none;
+    }
+    
+    .breadcrumb-item a:hover {
+        text-decoration: underline;
+    }
+</style>
+
+@code {
+    /// <summary>
+    /// Gets or sets the current page title for breadcrumb navigation
+    /// </summary>
+    [Parameter]
+    public string CurrentPageTitle { get; set; }
+
+    /// <summary>
+    /// Gets or sets the current page URL for breadcrumb navigation
+    /// </summary>
+    [Parameter]
+    public string CurrentPageUrl { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether to show the quick actions bar
+    /// </summary>
+    [Parameter]
+    public bool ShowQuickActions { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets whether to show the status bar
+    /// </summary>
+    [Parameter]
+    public bool ShowStatusBar { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the current page name for highlighting in the navigation
+    /// </summary>
+    [Parameter]
+    public string CurrentPage { get; set; }
+
+    private string AdminUserName { get; set; } = "Unknown";
+    private string LastActivity { get; set; }
+    private List<BreadcrumbItem> BreadcrumbItems { get; set; } = new List<BreadcrumbItem>();
+
+    protected override void OnInitialized()
+    {
+        InitializeNavigation();
+        SetupBreadcrumb();
+        UpdateStatusBar();
+    }
+
+    /// <summary>
+    /// Initializes the navigation control
+    /// </summary>
+    private void InitializeNavigation()
+    {
+        // Get the authenticated user name if available
+        var authState = System.Threading.Thread.CurrentPrincipal;
+        if (authState != null && authState.Identity != null && authState.Identity.IsAuthenticated)
+        {
+            AdminUserName = authState.Identity.Name;
+        }
+        
+        // Highlight current page if specified
+        if (!string.IsNullOrEmpty(CurrentPage))
+        {
+            HighlightCurrentPage(CurrentPage);
+        }
+        else
+        {
+            // Auto-detect current page based on URL
+            var currentUrl = NavigationManager.Uri.ToLower();
+            if (currentUrl.Contains("/admin/dashboard"))
+                HighlightCurrentPage("dashboard");
+            else if (currentUrl.Contains("/admin/orders"))
+                HighlightCurrentPage("orders");
+            else if (currentUrl.Contains("/admin/inventory"))
+                HighlightCurrentPage("inventory");
+            else if (currentUrl.Contains("/admin/offers"))
+                HighlightCurrentPage("offers");
+            else if (currentUrl.Contains("/admin/referencedata"))
+                HighlightCurrentPage("referencedata");
+        }
+    }
+
+    /// <summary>
+    /// Sets up the breadcrumb navigation based on current page
+    /// </summary>
+    private void SetupBreadcrumb()
+    {
+        BreadcrumbItems.Clear();
+
+        if (!string.IsNullOrEmpty(CurrentPageTitle))
+        {
+            BreadcrumbItems.Add(new BreadcrumbItem { Title = CurrentPageTitle, Url = CurrentPageUrl });
+        }
+        else
+        {
+            // Auto-detect current page based on URL
+            var currentUrl = NavigationManager.Uri.ToLower();
+            string pageTitle = GetPageTitleFromUrl(currentUrl);
+            
+            if (!string.IsNullOrEmpty(pageTitle))
+            {
+                BreadcrumbItems.Add(new BreadcrumbItem { Title = pageTitle });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the page title based on the URL
+    /// </summary>
+    /// <param name="url">The current URL</param>
+    /// <returns>The page title</returns>
+    private string GetPageTitleFromUrl(string url)
+    {
+        if (url.Contains("/admin/dashboard"))
+            return "Dashboard";
+        else if (url.Contains("/admin/orders"))
+            return "Order Management";
+        else if (url.Contains("/admin/inventory"))
+            return "Inventory Management";
+        else if (url.Contains("/admin/offers"))
+            return "Offers Management";
+        else if (url.Contains("/admin/referencedata"))
+            return "Reference Data";
+        else
+            return string.Empty;
+    }
+
+    /// <summary>
+    /// Updates the status bar with current information
+    /// </summary>
+    private void UpdateStatusBar()
+    {
+        if (ShowStatusBar)
+        {
+            LastActivity = DateTime.Now.ToString("MMM dd, yyyy HH:mm");
+        }
+    }
+
+    /// <summary>
+    /// Handles navigation button clicks
+    /// </summary>
+    /// <param name="url">The target URL</param>
+    private void NavigateToPage(string url)
+    {
+        try
+        {
+            NavigationManager.NavigateTo(url);
+        }
+        catch (Exception ex)
+        {
+            // Log error
+            Logger.LogError(ex, "Navigation error occurred when navigating to {Url}", url);
+        }
+    }
+
+    /// <summary>
+    /// Adds a custom breadcrumb item
+    /// </summary>
+    /// <param name="title">The title of the breadcrumb item</param>
+    /// <param name="url">The URL of the breadcrumb item (optional)</param>
+    public void AddBreadcrumbItem(string title, string url = null)
+    {
+        if (string.IsNullOrEmpty(title))
+        {
+            throw new ArgumentNullException("title", "Breadcrumb title cannot be null or empty");
+        }
+
+        BreadcrumbItems.Add(new BreadcrumbItem { Title = title, Url = url });
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Highlights the current page button in the quick actions
+    /// </summary>
+    /// <param name="pageName">The name of the current page</param>
+    public void HighlightCurrentPage(string pageName)
+    {
+        CurrentPage = pageName.ToLower();
+    }
+
+    /// <summary>
+    /// Gets the CSS class for a button based on whether it's the current page
+    /// </summary>
+    /// <param name="buttonName">The name of the button</param>
+    /// <returns>The CSS class for the button</returns>
+    private string GetButtonClass(string buttonName)
+    {
+        return buttonName.ToLower() == CurrentPage?.ToLower() 
+            ? "btn btn-primary btn-sm" 
+            : "btn btn-outline-primary btn-sm";
+    }
+
+    /// <summary>
+    /// Class to represent a breadcrumb item
+    /// </summary>
+    private class BreadcrumbItem
+    {
+        public string Title { get; set; }
+        public string Url { get; set; }
+    }
+}

@@ -1,0 +1,30 @@
+@namespace Bookstore.WebForms.Components.Pages.DefaultSimple
+
+@page "/DefaultSimple"
+@rendermode InteractiveServer
+@using Microsoft.Extensions.Logging
+
+<h1>Simple Default Page</h1>
+<p>This is a simplified version of the default page without any authentication or complex logic.</p>
+<p>Current time: @DateTime.Now.ToString()</p>
+
+<h2>Navigation</h2>
+<ul>
+    <li><a href="Minimal">Minimal Test</a></li>
+    <li><a href="SimpleTest">Simple Test</a></li>
+    <li><a href="DefaultSimple">Reload This Page</a></li>
+</ul>
+
+<h2>Status</h2>
+<p>If you can see this page, the basic Blazor infrastructure is working correctly.</p>
+
+@code {
+    [Inject]
+    private ILogger<DefaultSimple>? Logger { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Logger?.LogInformation("DefaultSimple page loaded at {Time}", DateTime.Now);
+        base.OnInitialized();
+    }
+}

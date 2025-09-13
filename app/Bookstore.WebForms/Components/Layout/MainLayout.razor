@@ -1,0 +1,217 @@
+
+@inherits LayoutComponentBase
+@inject NavigationManager NavigationManager
+@inject Microsoft.AspNetCore.Http.IHttpContextAccessor HttpContextAccessor
+
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bob's Used Books</title>
+</head>
+
+<body>
+    <!-- Navigation Header -->
+    <header>
+        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
+            <div class="container-fluid">
+                <a href="/" class="navbar-brand">Bob's Used Books</a>
+
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportContent" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="navbar-collapse collapse d-sm-inline-flex flex-sm-row-reverse">
+                    <ul class="navbar-nav flex-grow-1">
+                        @if (IsAuthenticated)
+                        {
+                            <li class="nav-item">
+                                <a href="/Orders" class="nav-link text-dark">My Orders</a>
+                            </li>
+                        }
+                        <li class="nav-item">
+                            <a href="/Search" class="nav-link text-dark">Search</a>
+                        </li>
+                        @if (IsAuthenticated)
+                        {
+                            <li class="nav-item">
+                                <a href="/Resale" class="nav-link text-dark">Resell my Books</a>
+                            </li>
+                        }
+                        <li class="nav-item">
+                            <a href="/Wishlist" class="nav-link text-dark">Wish List</a>
+                        </li>
+                        <li class="nav-item">
+                            <a href="/ShoppingCart" class="nav-link text-dark">Cart</a>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Login/Logout Section -->
+                <div class="navbar-nav">
+                    @if (!IsAuthenticated)
+                    {
+                        <a href="/Login" class="nav-link text-dark">Login</a>
+                    }
+                    else
+                    {
+                        <div class="hstack gap-2">
+                            <a href="/Address" class="nav-link text-dark me-2">
+                                Hello @UserDisplayName!
+                            </a>
+                            @if (IsAdmin)
+                            {
+                                <a href="/Admin/Dashboard" class="nav-link text-dark">Admin Portal</a>
+                                <div class="vr"></div>
+                            }
+                            <a href="javascript:void(0)" class="nav-link text-dark" @onclick="LogoutButtonClick">Logout</a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content Container -->
+    <div class="container">
+        <!-- Error/Success Message Display -->
+        @if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            <div class="alert alert-danger">
+                @ErrorMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            <div class="alert alert-success">
+                @SuccessMessage
+            </div>
+        }
+
+        <main role="main" class="pb-3">
+            @Body
+        </main>
+    </div>
+
+    <!-- Footer -->
+    <footer>
+        <div class="container">
+            <div class="row">
+                <div class="col timing">
+                    <h4>Our Address</h4>
+                    <!-- sample data! -->
+                    <h6>123 Any Street, Any Town, USA</h6>
+                    <h6>Call: 555-0100</h6>
+                    <h6>Email: staff@BobsUsedBooks.com</h6>
+                </div>
+
+                <div class="col timing">
+                    <h4>Store Hours</h4>
+                    <h6>Mon - Fri: 8am - 10pm</h6>
+                    <h6>Saturday: 10am - 8pm</h6>
+                    <h6>Sunday: 11am - 5pm</h6>
+                </div>
+
+                <div class="col navigation">
+                    <h4>Navigation</h4>
+                    <ul>
+                        <li>
+                            <a href="/" class="nav-link text-dark">Home</a>
+                        </li>
+                        <li>
+                            <a href="/Privacy" class="nav-link text-dark">Privacy</a>
+                        </li>
+                        <li>
+                            <a href="/Orders" class="nav-link text-dark">View Orders</a>
+                        </li>
+                        <li>
+                            <a href="/Search" class="nav-link text-dark">Search Books</a>
+                        </li>
+                        <li>
+                            <a href="/ShoppingCart" class="nav-link text-dark">Cart</a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <p>&copy; @DateTime.Now.Year - Bob's Used Books</p>
+        </div>
+    </footer>
+</body>
+</html>
+
+@code {
+    private bool IsAuthenticated { get; set; }
+    private bool IsAdmin { get; set; }
+    private string UserDisplayName { get; set; }
+    private string ErrorMessage { get; set; }
+    private string SuccessMessage { get; set; }
+
+    protected override void OnInitialized()
+    {
+        SetupNavigation();
+        DisplayMessages();
+    }
+
+    /// <summary>
+    /// Sets up navigation based on user authentication status
+    /// </summary>
+    private void SetupNavigation()
+    {
+        // Call the static methods directly since AuthorizationHelper is a static class
+        IsAuthenticated = AuthorizationHelper.IsAuthenticated();
+
+        if (IsAuthenticated)
+        {
+            UserDisplayName = AuthorizationHelper.GetUserDisplayName();
+
+            // Show admin portal link if user is in admin role
+            IsAdmin = AuthorizationHelper.IsAdministrator();
+        }
+    }
+
+    /// <summary>
+    /// Displays error or success messages from session
+    /// </summary>
+    private void DisplayMessages()
+    {
+        // Display error message if present
+        ErrorMessage = HttpContextAccessor.HttpContext.Session.GetString("ErrorMessage");
+        if (!string.IsNullOrEmpty(ErrorMessage))
+        {
+            HttpContextAccessor.HttpContext.Session.Remove("ErrorMessage");
+        }
+
+        // Display success message if present
+        SuccessMessage = HttpContextAccessor.HttpContext.Session.GetString("SuccessMessage");
+        if (!string.IsNullOrEmpty(SuccessMessage))
+        {
+            HttpContextAccessor.HttpContext.Session.Remove("SuccessMessage");
+        }
+    }
+
+    /// <summary>
+    /// Handles the logout button click event
+    /// </summary>
+    private void LogoutButtonClick()
+    {
+        try
+        {
+            // Redirect to logout URL which will be handled by the authentication system
+            NavigationManager.NavigateTo(AuthorizationHelper.GetLogoutUrl());
+        }
+        catch (Exception ex)
+        {
+            // Log error and show message to user
+            HttpContextAccessor.HttpContext.Session.SetString("ErrorMessage", "An error occurred during logout. Please try again.");
+            // In a real application, you would log this error
+            System.Diagnostics.Debug.WriteLine($"Error during logout: {ex.Message}");
+        }
+    }
+}

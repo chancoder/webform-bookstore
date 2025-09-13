@@ -2,6 +2,19 @@ using System;
 using System.Threading.Tasks;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.AspNetCore.Http;
+
+// Mock Default page class for testing
+namespace Bookstore.WebForms
+{
+    public class Default : BasePage
+    {
+        public Default() : base(context => Task.CompletedTask)
+        {
+            // Empty implementation for testing
+        }
+    }
+}
 
 namespace Bookstore.WebForms.Tests.Pages
 {

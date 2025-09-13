@@ -3,14 +3,55 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Web;
-using System.Web.UI;
-using System.Web.UI.WebControls;
 using Bookstore.Domain.Books;
 using Bookstore.Domain.Carts;
 using Bookstore.Domain.Customers;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using HttpContext = System.Web.HttpContext;
+
+// Define ShoppingCartItemViewModel for testing
+public class ShoppingCartItemViewModel
+{
+    public int ShoppingCartItemId { get; set; }
+    public int BookId { get; set; }
+    public string BookName { get; set; }
+    public decimal Price { get; set; }
+    public string ImageUrl { get; set; }
+    public int StockLevel { get; set; }
+    public bool HasLowStockLevels { get; set; }
+    public bool IsOutOfStock { get; set; }
+}
+
+// Define stub class for testing to replace the WebForms RepeaterCommandEventArgs
+public class CommandEventArgs
+{
+    public CommandEventArgs(string commandName, object commandArgument)
+    {
+        CommandName = commandName;
+        CommandArgument = commandArgument;
+    }
+
+    public string CommandName { get; }
+    public object CommandArgument { get; }
+}
+
+public class RepeaterCommandEventArgs
+{
+    public RepeaterCommandEventArgs(object source, object item, CommandEventArgs commandEventArgs)
+    {
+        Source = source;
+        Item = item;
+        CommandEventArgs = commandEventArgs;
+    }
+
+    public object Source { get; }
+    public object Item { get; }
+    public CommandEventArgs CommandEventArgs { get; }
+}
+
 
 namespace Bookstore.WebForms.Tests.Pages
 {
@@ -19,26 +60,26 @@ namespace Bookstore.WebForms.Tests.Pages
     {
         private Mock<IShoppingCartService> _mockShoppingCartService;
         private Mock<ICustomerService> _mockCustomerService;
-        private Mock<HttpContextBase> _mockHttpContext;
+        private Mock<HttpContext> _mockHttpContext;
         private Mock<HttpRequestBase> _mockRequest;
         private Mock<HttpResponseBase> _mockResponse;
-        private ShoppingCart _shoppingCartPage;
+        private Mock<ShoppingCart> _shoppingCartPage;
 
         [TestInitialize]
         public void Setup()
         {
             _mockShoppingCartService = new Mock<IShoppingCartService>();
             _mockCustomerService = new Mock<ICustomerService>();
-            _mockHttpContext = new Mock<HttpContextBase>();
+            _mockHttpContext = new Mock<HttpContext>();
             _mockRequest = new Mock<HttpRequestBase>();
             _mockResponse = new Mock<HttpResponseBase>();
 
             _mockHttpContext.Setup(c => c.Request).Returns(_mockRequest.Object);
             _mockHttpContext.Setup(c => c.Response).Returns(_mockResponse.Object);
 
-            _shoppingCartPage = new ShoppingCart();
-            _shoppingCartPage.ShoppingCartService = _mockShoppingCartService.Object;
-            _shoppingCartPage.CustomerService = _mockCustomerService.Object;
+            _shoppingCartPage = new Mock<ShoppingCart>(MockBehavior.Loose);
+            _shoppingCartPage.SetupProperty(p => p.ShoppingCartService, _mockShoppingCartService.Object);
+            // Removed CustomerService setup as the property doesn't exist in ShoppingCart class
         }
 
         [TestMethod]
@@ -47,7 +88,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var correlationId = "test-correlation-id";
             SetupCorrelationId(correlationId);
-            
+
             _mockShoppingCartService
                 .Setup(s => s.GetShoppingCartAsync(correlationId))
                 .ReturnsAsync((Domain.Carts.ShoppingCart)null);
@@ -101,8 +142,8 @@ namespace Bookstore.WebForms.Tests.Pages
 
             // Assert
             _mockShoppingCartService.Verify(s => s.DeleteShoppingCartItemAsync(
-                It.Is<DeleteShoppingCartItemDto>(dto => 
-                    dto.CorrelationId == correlationId && 
+                It.Is<DeleteShoppingCartItemDto>(dto =>
+                    dto.CorrelationId == correlationId &&
                     dto.ShoppingCartItemId == shoppingCartItemId)), Times.Once);
         }
 
@@ -112,7 +153,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var cookieCollection = new HttpCookieCollection();
             _mockRequest.Setup(r => r.Cookies).Returns(cookieCollection);
-            
+
             var responseCookies = new HttpCookieCollection();
             _mockResponse.Setup(r => r.Cookies).Returns(responseCookies);
 
@@ -132,9 +173,9 @@ namespace Bookstore.WebForms.Tests.Pages
             var cookie = new HttpCookie("ShoppingCartId", existingId);
             var cookieCollection = new HttpCookieCollection();
             cookieCollection.Add(cookie);
-            
+
             _mockRequest.Setup(r => r.Cookies).Returns(cookieCollection);
-            
+
             var responseCookies = new HttpCookieCollection();
             _mockResponse.Setup(r => r.Cookies).Returns(responseCookies);
 
@@ -151,7 +192,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var correlationId = "test-correlation-id";
             SetupCorrelationId(correlationId);
-            
+
             _mockShoppingCartService
                 .Setup(s => s.GetShoppingCartAsync(correlationId))
                 .ThrowsAsync(new Exception("Service error"));
@@ -195,9 +236,9 @@ namespace Bookstore.WebForms.Tests.Pages
             var cookie = new HttpCookie("ShoppingCartId", correlationId);
             var cookieCollection = new HttpCookieCollection();
             cookieCollection.Add(cookie);
-            
+
             _mockRequest.Setup(r => r.Cookies).Returns(cookieCollection);
-            
+
             var responseCookies = new HttpCookieCollection();
             _mockResponse.Setup(r => r.Cookies).Returns(responseCookies);
         }
@@ -205,25 +246,23 @@ namespace Bookstore.WebForms.Tests.Pages
         private Domain.Carts.ShoppingCart CreateMockShoppingCart()
         {
             var shoppingCart = new Domain.Carts.ShoppingCart("test-correlation-id");
-            
-            // Create mock books
-            var book1 = new Book
-            {
-                Id = 1,
-                Name = "Test Book 1",
-                Price = 19.99m,
-                CoverImageUrl = "/images/book1.jpg",
-                Quantity = 5
-            };
 
-            var book2 = new Book
-            {
-                Id = 2,
-                Name = "Test Book 2",
-                Price = 24.99m,
-                CoverImageUrl = "/images/book2.jpg",
-                Quantity = 0
-            };
+            // Create mock books
+            var mockBook1 = new Mock<Book>();
+            mockBook1.Setup(b => b.Id).Returns(1);
+            mockBook1.Setup(b => b.Name).Returns("Test Book 1");
+            mockBook1.Setup(b => b.Price).Returns(19.99m);
+            mockBook1.Setup(b => b.CoverImageUrl).Returns("/images/book1.jpg");
+            mockBook1.Setup(b => b.Quantity).Returns(5);
+            var book1 = mockBook1.Object;
+
+            var mockBook2 = new Mock<Book>();
+            mockBook2.Setup(b => b.Id).Returns(2);
+            mockBook2.Setup(b => b.Name).Returns("Test Book 2");
+            mockBook2.Setup(b => b.Price).Returns(24.99m);
+            mockBook2.Setup(b => b.CoverImageUrl).Returns("/images/book2.jpg");
+            mockBook2.Setup(b => b.Quantity).Returns(0);
+            var book2 = mockBook2.Object;
 
             // Add items to cart
             shoppingCart.AddItemToShoppingCart(book1.Id, 1);

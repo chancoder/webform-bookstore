@@ -2,9 +2,10 @@ using System;
 using System.Web;
 using Autofac;
 using Autofac.Integration.Owin;
-using Microsoft.Owin;
 using Microsoft.Owin.Extensions;
 using NLog;
+using Microsoft.AspNetCore.Owin;
+
 
 namespace Bookstore.WebForms
 {

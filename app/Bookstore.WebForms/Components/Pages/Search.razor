@@ -1,0 +1,224 @@
+@namespace Bookstore.WebForms.Components.Pages.Search
+
+@page "/search"
+@using Bookstore.Domain.Books
+@using Bookstore.Domain.Carts
+@using Microsoft.Extensions.Logging
+@using System
+@using System.Collections.Generic
+@using System.Threading.Tasks
+@rendermode InteractiveServer
+@inject IBookService BookService
+@inject IShoppingCartService ShoppingCartService
+@inject ILogger<Search> Logger
+@inject NavigationManager NavigationManager
+
+<div class="panel-body">
+    <div id="notificationPanel" class="alert alert-info" style="display: @(string.IsNullOrEmpty(NotificationMessage) ? "none" : "block")">
+        @NotificationMessage
+    </div>
+
+    <h2 class="mb-3">Search for Books</h2>
+
+    <SearchFilterControl OnSearchRequested="SearchFilterControl_SearchRequested" @ref="SearchFilterControl" />
+
+    <div style="display: @(ResultsPanelVisible ? "block" : "none")">
+        <section class="static about-sec">
+            <div class="container">
+                <h2>Search Results</h2>
+
+                <div class="mb-3" style="display: @(ResultsCountPanelVisible ? "block" : "none")">
+                    <p class="text-muted">
+                        Showing @ResultsCountLiteral
+                        <span style="display: @(SearchTermPanelVisible ? "inline" : "none")">
+                            for "@SearchTermLiteral"
+                        </span>
+                    </p>
+                </div>
+
+                <div class="recent-book-sec">
+                    <BookListControl @ref="BookListControl" />
+                </div>
+
+                <div class="pagination-container">
+                    <PaginationControl OnPageChanged="PaginationControl_PageChanged" @ref="PaginationControl" />
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <div style="display: @(NoResultsPanelVisible ? "block" : "none")">
+        <h3>No results found.</h3>
+        <p>Try adjusting your search criteria or browse our catalog.</p>
+    </div>
+</div>
+
+@code {
+    private SearchFilterControl SearchFilterControl { get; set; }
+    private BookListControl BookListControl { get; set; }
+    private PaginationControl PaginationControl { get; set; }
+
+    private bool ResultsPanelVisible { get; set; }
+    private bool NoResultsPanelVisible { get; set; }
+    private bool ResultsCountPanelVisible { get; set; }
+    private bool SearchTermPanelVisible { get; set; }
+    private string ResultsCountLiteral { get; set; }
+    private string SearchTermLiteral { get; set; }
+    private string NotificationMessage { get; set; }
+
+    private string SearchString { get; set; } = string.Empty;
+    private string SortBy { get; set; } = "Name";
+    private int PageIndex { get; set; } = 1;
+    private int PageSize { get; set; } = 10;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializePageAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var queryString = System.Web.HttpUtility.ParseQueryString(uri.Query);
+
+        SearchString = queryString["searchString"] ?? string.Empty;
+        SortBy = queryString["sortBy"] ?? "Name";
+
+        if (int.TryParse(queryString["pageIndex"], out int pageIndex))
+        {
+            PageIndex = pageIndex;
+        }
+
+        if (int.TryParse(queryString["pageSize"], out int pageSize))
+        {
+            PageSize = pageSize;
+        }
+
+        // Perform search if there are search criteria
+        if (!string.IsNullOrEmpty(SearchString) || !string.IsNullOrEmpty(uri.Query))
+        {
+            await PerformSearchAsync();
+        }
+    }
+
+    private async Task InitializePageAsync()
+    {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var queryString = System.Web.HttpUtility.ParseQueryString(uri.Query);
+
+        SearchString = queryString["searchString"] ?? string.Empty;
+        SortBy = queryString["sortBy"] ?? "Name";
+
+        if (int.TryParse(queryString["pageIndex"], out int pageIndex))
+        {
+            PageIndex = pageIndex;
+        }
+
+        if (int.TryParse(queryString["pageSize"], out int pageSize))
+        {
+            PageSize = pageSize;
+        }
+
+        // Initialize search filter control
+        if (SearchFilterControl != null)
+        {
+            SearchFilterControl.SetSearchCriteria(SearchString, SortBy);
+        }
+
+        // Check for notification messages (would need to be implemented via a service in Blazor)
+        // For now, we'll just leave this empty or implement via a service
+
+        // Perform search if there are search criteria
+        if (!string.IsNullOrEmpty(SearchString) || !string.IsNullOrEmpty(uri.Query))
+        {
+            await PerformSearchAsync();
+        }
+    }
+
+    private async Task SearchFilterControl_SearchRequested(string searchString, string sortBy)
+    {
+        SearchString = searchString;
+        SortBy = sortBy;
+        PageIndex = 1; // Reset to first page for new search
+
+        await PerformSearchAsync();
+    }
+
+    private async Task PaginationControl_PageChanged(int newPageIndex)
+    {
+        PageIndex = newPageIndex;
+        await PerformSearchAsync();
+    }
+
+    private async Task PerformSearchAsync()
+    {
+        try
+        {
+            // Check if BookService is available
+            if (BookService == null)
+            {
+                ShowNotification("Search service is not available. Please try again later.");
+                ResultsPanelVisible = false;
+                NoResultsPanelVisible = true;
+                return;
+            }
+
+            var books = await BookService.GetBooksAsync(SearchString, SortBy, PageIndex, PageSize);
+
+            if (books != null && books.Count > 0)
+            {
+                // Show results
+                ResultsPanelVisible = true;
+                NoResultsPanelVisible = false;
+                ResultsCountPanelVisible = true;
+
+                // Update results count
+                var totalResults = books.TotalCount;
+                var startIndex = (PageIndex - 1) * PageSize + 1;
+                var endIndex = Math.Min(PageIndex * PageSize, totalResults);
+
+                ResultsCountLiteral = $"{startIndex}-{endIndex} of {totalResults}";
+
+                if (!string.IsNullOrEmpty(SearchString))
+                {
+                    SearchTermPanelVisible = true;
+                    SearchTermLiteral = SearchString;
+                }
+
+                // Bind data to controls
+                BookListControl.DataSource = books;
+                // StateHasChanged will be called automatically when component properties change
+
+                // Configure pagination
+                PaginationControl.SetPaginationData(books.PageIndex, books.TotalPages, books.HasPreviousPage, books.HasNextPage);
+            }
+            else
+            {
+                // Show no results
+                ResultsPanelVisible = false;
+                NoResultsPanelVisible = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log error and show user-friendly message
+            LogError(ex, "Error performing search");
+            ShowNotification("An error occurred while searching. Please try again.");
+
+            ResultsPanelVisible = false;
+            NoResultsPanelVisible = true;
+        }
+    }
+
+    private void ShowNotification(string message)
+    {
+        NotificationMessage = message;
+        StateHasChanged();
+    }
+
+    private void LogError(Exception ex, string message)
+    {
+        // Use built-in .NET logging
+        Logger.LogError(ex, message);
+    }
+}

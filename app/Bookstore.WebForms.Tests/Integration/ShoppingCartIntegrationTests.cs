@@ -54,9 +54,9 @@ namespace Bookstore.WebForms.Tests.Integration
 
             // Assert
             _mockShoppingCartService.Verify(s => s.AddToShoppingCartAsync(
-                It.Is<AddToShoppingCartDto>(dto => 
-                    dto.CorrelationId == correlationId && 
-                    dto.BookId == bookId && 
+                It.Is<AddToShoppingCartDto>(dto =>
+                    dto.CorrelationId == correlationId &&
+                    dto.BookId == bookId &&
                     dto.Quantity == 1)), Times.Once);
 
             Assert.IsNotNull(updatedCart);
@@ -87,8 +87,8 @@ namespace Bookstore.WebForms.Tests.Integration
 
             // Assert
             _mockShoppingCartService.Verify(s => s.DeleteShoppingCartItemAsync(
-                It.Is<DeleteShoppingCartItemDto>(dto => 
-                    dto.CorrelationId == correlationId && 
+                It.Is<DeleteShoppingCartItemDto>(dto =>
+                    dto.CorrelationId == correlationId &&
                     dto.ShoppingCartItemId == shoppingCartItemId)), Times.Once);
 
             Assert.IsNotNull(updatedCart);
@@ -121,8 +121,8 @@ namespace Bookstore.WebForms.Tests.Integration
 
             // Assert
             _mockShoppingCartService.Verify(s => s.AddToWishlistAsync(
-                It.Is<AddToWishlistDto>(dto => 
-                    dto.CorrelationId == correlationId && 
+                It.Is<AddToWishlistDto>(dto =>
+                    dto.CorrelationId == correlationId &&
                     dto.BookId == bookId)), Times.Once);
 
             Assert.IsNotNull(updatedCart);
@@ -224,7 +224,7 @@ namespace Bookstore.WebForms.Tests.Integration
 
             _mockShoppingCartService
                 .Setup(s => s.DeleteShoppingCartItemAsync(It.IsAny<DeleteShoppingCartItemDto>()))
-                .Callback<DeleteShoppingCartItemDto>(dto => 
+                .Callback<DeleteShoppingCartItemDto>(dto =>
                 {
                     var item = shoppingCart.ShoppingCartItems.FirstOrDefault(x => x.Id == dto.ShoppingCartItemId);
                     if (item != null)
@@ -253,17 +253,16 @@ namespace Bookstore.WebForms.Tests.Integration
 
         private Book CreateTestBook(int id, string name, decimal price, int quantity)
         {
-            return new Book
-            {
-                Id = id,
-                Name = name,
-                Price = price,
-                Quantity = quantity,
-                CoverImageUrl = $"/images/book{id}.jpg",
-                Author = "Test Author",
-                ISBN = $"978-0-{id:D6}-0",
-                Summary = "Test book description"
-            };
+            var mockBook = new Mock<Book>();
+            mockBook.Setup(b => b.Id).Returns(id);
+            mockBook.Setup(b => b.Name).Returns(name);
+            mockBook.Setup(b => b.Price).Returns(price);
+            mockBook.Setup(b => b.Quantity).Returns(quantity);
+            mockBook.Setup(b => b.CoverImageUrl).Returns($"/images/book{id}.jpg");
+            mockBook.Setup(b => b.Author).Returns("Test Author");
+            mockBook.Setup(b => b.ISBN).Returns($"978-0-{id:D6}-0");
+            mockBook.Setup(b => b.Summary).Returns("Test book description");
+            return mockBook.Object;
         }
     }
 }

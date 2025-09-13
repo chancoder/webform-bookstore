@@ -1,0 +1,217 @@
+@namespace Bookstore.WebForms.Components.Pages.NotFound
+
+@page "/NotFound"
+@using Microsoft.Extensions.Logging
+@using Microsoft.AspNetCore.Http
+@inject ILogger<NotFound> Logger
+@inject NavigationManager NavigationManager
+@inject IHttpContextAccessor HttpContextAccessor
+@rendermode InteractiveServer
+
+<div class="container">
+    <div class="row">
+        <div class="col-md-8 col-md-offset-2">
+            <div class="not-found-page">
+                <h1 class="not-found-title">404</h1>
+                <h2 class="not-found-subtitle">Page Not Found</h2>
+                
+                <div class="not-found-message">
+                    <p>Sorry, the page you are looking for could not be found.</p>
+                    @((MarkupString)RequestedUrlLiteral)
+                </div>
+                
+                <div class="not-found-suggestions">
+                    <h4>Here are some suggestions:</h4>
+                    <ul>
+                        <li>Check the URL for typos</li>
+                        <li>Use the search function to find what you're looking for</li>
+                        <li>Browse our book categories</li>
+                        <li>Return to the home page</li>
+                    </ul>
+                </div>
+                
+                <div class="not-found-actions">
+                    <a href="/" class="btn btn-primary">
+                        <i class="fa fa-home"></i> Go to Home Page
+                    </a>
+                    
+                    <a href="/Search" class="btn btn-default">
+                        <i class="fa fa-search"></i> Search Books
+                    </a>
+                    
+                    <button class="btn btn-default" @onclick="@(() => GoBack())">Go Back</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .not-found-page {
+        text-align: center;
+        padding: 50px 0;
+    }
+    
+    .not-found-title {
+        font-size: 6em;
+        color: #d9534f;
+        margin-bottom: 0;
+        font-weight: bold;
+    }
+    
+    .not-found-subtitle {
+        font-size: 2em;
+        color: #666;
+        margin-bottom: 30px;
+    }
+    
+    .not-found-message {
+        font-size: 1.2em;
+        margin-bottom: 30px;
+    }
+    
+    .not-found-suggestions {
+        text-align: left;
+        max-width: 400px;
+        margin: 0 auto 30px auto;
+    }
+    
+    .not-found-suggestions ul {
+        list-style-type: disc;
+        padding-left: 20px;
+    }
+    
+    .not-found-actions {
+        margin-top: 30px;
+    }
+    
+    .not-found-actions .btn {
+        margin: 0 10px;
+    }
+    
+    .requested-url {
+        font-family: monospace;
+        background-color: #f5f5f5;
+        padding: 10px;
+        border-radius: 4px;
+        margin: 10px 0;
+        word-break: break-all;
+    }
+</style>
+
+@code {
+    private string RequestedUrlLiteral { get; set; } = string.Empty;
+    private RequestDelegate _next = null;
+
+    protected override void OnInitialized()
+    {
+        try
+        {
+            InitializeNotFoundPage();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error occurred while loading 404 page");
+            // Fallback - show basic message
+            RequestedUrlLiteral = "<p>An error occurred while displaying the 404 page.</p>";
+        }
+    }
+
+    private void InitializeNotFoundPage()
+    {
+        // Set the HTTP status code to 404 if we have access to HttpContext
+        if (HttpContextAccessor.HttpContext != null)
+        {
+            HttpContextAccessor.HttpContext.Response.StatusCode = 404;
+        }
+
+        // Get the requested URL
+        var requestedUrl = NavigationManager.Uri ?? "Unknown URL";
+        var referrer = HttpContextAccessor.HttpContext?.Request.Headers["Referer"].ToString();
+
+        // Display the requested URL to the user
+        RequestedUrlLiteral = $"<p class=\"requested-url\">Requested URL: <strong>{System.Net.WebUtility.HtmlEncode(requestedUrl)}</strong></p>";
+
+        // Log the 404 error with additional context
+        Logger.LogWarning("404 Not Found: {RequestedUrl}, Referrer: {Referrer}, User Agent: {UserAgent}, IP: {ClientIP}", 
+            requestedUrl, 
+            referrer ?? "Direct access", 
+            HttpContextAccessor.HttpContext?.Request.Headers["User-Agent"].ToString() ?? "Unknown", 
+            GetClientIPAddress());
+
+        // Track common 404 patterns for analysis
+        TrackNotFoundPattern(requestedUrl);
+    }
+
+    private void TrackNotFoundPattern(string requestedUrl)
+    {
+        try
+        {
+            // Log patterns that might indicate issues
+            if (!string.IsNullOrEmpty(requestedUrl))
+            {
+                var lowerUrl = requestedUrl.ToLowerInvariant();
+                
+                if (lowerUrl.Contains(".php") || lowerUrl.Contains(".jsp"))
+                {
+                    Logger.LogInformation("404 - Possible attack or migration issue detected: {RequestedUrl}", requestedUrl);
+                }
+                else if (lowerUrl.Contains("admin") || lowerUrl.Contains("wp-admin"))
+                {
+                    Logger.LogInformation("404 - Admin area access attempt: {RequestedUrl}", requestedUrl);
+                }
+                else if (lowerUrl.Contains("api/") || lowerUrl.Contains("/api"))
+                {
+                    Logger.LogInformation("404 - API endpoint not found: {RequestedUrl}", requestedUrl);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error while tracking 404 pattern");
+        }
+    }
+
+    private string GetClientIPAddress()
+    {
+        try
+        {
+            if (HttpContextAccessor.HttpContext == null)
+                return "Unknown";
+
+            // Try to get the real IP address, considering proxies and load balancers
+            var context = HttpContextAccessor.HttpContext;
+            var ipAddress = context.Request.Headers["X-Forwarded-For"].ToString();
+            
+            if (string.IsNullOrEmpty(ipAddress))
+                ipAddress = context.Request.Headers["X-Real-IP"].ToString();
+            
+            if (string.IsNullOrEmpty(ipAddress))
+                ipAddress = context.Connection.RemoteIpAddress?.ToString();
+            
+            if (!string.IsNullOrEmpty(ipAddress) && ipAddress.Contains(","))
+            {
+                // Take the first IP if there are multiple (proxy chain)
+                ipAddress = ipAddress.Split(',')[0].Trim();
+            }
+            
+            return ipAddress ?? "Unknown";
+        }
+        catch
+        {
+            return "Unknown";
+        }
+    }
+
+    private void GoBack()
+    {
+        NavigationManager.NavigateTo("javascript:history.back()");
+    }
+
+    public NotFound() { }
+
+    public NotFound(RequestDelegate next)
+    {
+        _next = next;
+    }
+}

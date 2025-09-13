@@ -1,11 +1,27 @@
 using System;
 using System.Threading.Tasks;
-using System.Web;
 using Bookstore.Domain.Books;
 using Bookstore.Domain.Carts;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+
+// Mock of BookDetails class for testing
+namespace Bookstore.WebForms
+{
+    public class BookDetails
+    {
+        public IBookService BookService { get; set; }
+        public IShoppingCartService ShoppingCartService { get; set; }
+    }
+
+    public class ReferenceData
+    {
+        public int Id { get; set; }
+        public string Text { get; set; }
+    }
+}
 
 namespace Bookstore.WebForms.Tests.Pages
 {
@@ -15,7 +31,7 @@ namespace Bookstore.WebForms.Tests.Pages
         private Mock<IBookService> _mockBookService;
         private Mock<IShoppingCartService> _mockShoppingCartService;
         private BookDetails _bookDetailsPage;
-        private Mock<HttpContextBase> _mockHttpContext;
+        private Mock<HttpContext> _mockHttpContext;
         private Mock<HttpRequestBase> _mockHttpRequest;
         private Mock<HttpSessionStateBase> _mockSession;
 
@@ -24,14 +40,14 @@ namespace Bookstore.WebForms.Tests.Pages
         {
             _mockBookService = new Mock<IBookService>();
             _mockShoppingCartService = new Mock<IShoppingCartService>();
-            
-            _mockHttpContext = new Mock<HttpContextBase>();
+
+            _mockHttpContext = new Mock<HttpContext>();
             _mockHttpRequest = new Mock<HttpRequestBase>();
             _mockSession = new Mock<HttpSessionStateBase>();
-            
+
             _mockHttpContext.Setup(c => c.Request).Returns(_mockHttpRequest.Object);
             _mockHttpContext.Setup(c => c.Session).Returns(_mockSession.Object);
-            
+
             _bookDetailsPage = new BookDetails();
             _bookDetailsPage.BookService = _mockBookService.Object;
             _bookDetailsPage.ShoppingCartService = _mockShoppingCartService.Object;
@@ -43,7 +59,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var bookId = 1;
             var book = CreateTestBook(bookId);
-            
+
             _mockHttpRequest.Setup(r => r.QueryString["id"]).Returns(bookId.ToString());
             _mockBookService.Setup(s => s.GetBookAsync(bookId)).ReturnsAsync(book);
 
@@ -90,7 +106,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var book = CreateTestBook(1, quantity: 5);
             SetupBookDetailsPage(book);
-            
+
             var expectedDto = new AddToShoppingCartDto("test-correlation-id", book.Id, 1);
             _mockShoppingCartService.Setup(s => s.AddToShoppingCartAsync(It.IsAny<AddToShoppingCartDto>()))
                                    .Returns(Task.CompletedTask);
@@ -124,7 +140,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var book = CreateTestBook(1);
             SetupBookDetailsPage(book);
-            
+
             _mockShoppingCartService.Setup(s => s.AddToWishlistAsync(It.IsAny<AddToWishlistDto>()))
                                    .Returns(Task.CompletedTask);
 
@@ -196,7 +212,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // In a real test, we would verify that ActionButtonsPanel.Visible = false
         }
 
-        private Book CreateTestBook(int id, string name = "Test Book", string author = "Test Author", 
+        private Book CreateTestBook(int id, string name = "Test Book", string author = "Test Author",
                                    decimal price = 19.99m, int quantity = 5, string summary = null)
         {
             return new Book

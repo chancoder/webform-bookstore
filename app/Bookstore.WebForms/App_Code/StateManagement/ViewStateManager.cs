@@ -1,11 +1,70 @@
 using System;
 using System.Collections.Generic;
-using System.Web.UI;
-using System.Web.UI.WebControls;
+using Microsoft.AspNetCore.Components;
 using NLog;
 
 namespace Bookstore.WebForms.StateManagement
 {
+    // Forward declarations for migrated classes
+    public class Control
+    {
+        public bool EnableViewState { get; set; }
+        public virtual ControlCollection Controls { get; } = new ControlCollection();
+    }
+
+    public class Page : Control { }
+
+    public class WebControl : Control { }
+
+    public class Panel : WebControl { }
+
+    public class Label : WebControl { }
+
+    public class Literal : WebControl { }
+
+    public class Image : WebControl { }
+
+    public class HyperLink : WebControl { }
+
+    public class PlaceHolder : WebControl { }
+
+    public class Button : WebControl { }
+
+    public class LinkButton : WebControl { }
+
+    public class ImageButton : WebControl { }
+
+    public class TextBox : WebControl { }
+
+    public class DropDownList : WebControl { }
+
+    public class ListBox : WebControl { }
+
+    public class CheckBox : WebControl { }
+
+    public class CheckBoxList : WebControl { }
+
+    public class RadioButton : WebControl { }
+
+    public class RadioButtonList : WebControl { }
+
+    public class GridView : WebControl
+    {
+        public string[] DataKeyNames { get; set; }
+    }
+
+    public class Repeater : Control { }
+
+    public class DataList : WebControl { }
+
+    public class ListView : WebControl { }
+
+    public class ControlCollection : System.Collections.IEnumerable
+    {
+        public System.Collections.IEnumerator GetEnumerator() =>
+            new System.Collections.ArrayList().GetEnumerator();
+    }
+
     /// <summary>
     /// ViewState optimization and management utilities
     /// </summary>
@@ -25,7 +84,7 @@ namespace Bookstore.WebForms.StateManagement
 
                 // Recursively optimize controls
                 OptimizeControlViewState(page);
-                
+
                 Logger.Debug("ViewState optimization completed for page: {PageType}", page.GetType().Name);
             }
             catch (Exception ex)
@@ -81,7 +140,7 @@ namespace Bookstore.WebForms.StateManagement
             };
 
             var controlType = control.GetType();
-            
+
             // Check if it's a control type we want to disable
             if (controlsToDisable.Contains(controlType))
             {
@@ -170,14 +229,14 @@ namespace Bookstore.WebForms.StateManagement
                 {
                     ConfigureListViewViewState((ListView)control, enableViewState);
                 }
-                
+
                 // Handle Repeater separately since it doesn't inherit from WebControl
-                if (control is System.Web.UI.WebControls.Repeater)
+                if (control is Repeater)
                 {
-                    ConfigureRepeaterViewState((System.Web.UI.WebControls.Repeater)control, enableViewState);
+                    ConfigureRepeaterViewState((Repeater)control, enableViewState);
                 }
 
-                Logger.Debug("ViewState configured for control: {ControlType}, EnableViewState: {EnableViewState}", 
+                Logger.Debug("ViewState configured for control: {ControlType}, EnableViewState: {EnableViewState}",
                     control.GetType().Name, enableViewState);
             }
             catch (Exception ex)
@@ -192,7 +251,7 @@ namespace Bookstore.WebForms.StateManagement
         private static void ConfigureGridViewViewState(GridView gridView, bool enableViewState, bool enablePaging)
         {
             gridView.EnableViewState = enableViewState;
-            
+
             // If paging is disabled and ViewState is disabled, we need to handle data binding differently
             if (!enableViewState && !enablePaging)
             {
@@ -207,7 +266,7 @@ namespace Bookstore.WebForms.StateManagement
         private static void ConfigureRepeaterViewState(Repeater repeater, bool enableViewState)
         {
             repeater.EnableViewState = enableViewState;
-            
+
             // Repeaters typically don't need ViewState unless they have interactive controls
             // in their item templates that need to maintain state across postbacks
         }
@@ -280,7 +339,7 @@ namespace Bookstore.WebForms.StateManagement
         private static int CountViewStateEnabledControls(Control control)
         {
             int count = 0;
-            
+
             if (control.EnableViewState)
             {
                 count++;

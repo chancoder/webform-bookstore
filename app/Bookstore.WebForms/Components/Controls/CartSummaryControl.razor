@@ -1,0 +1,196 @@
+@namespace Bookstore.WebForms.Components.Controls.CartSummaryControl
+
+@using Microsoft.Extensions.Logging
+@using System.Collections.Generic
+@using System.Linq
+@using Microsoft.JSInterop
+@rendermode InteractiveServer
+
+<div class="cart-summary-container">
+    @if (ShowLoginPrompt)
+    {
+        <div class="login-prompt">
+            <div class="alert alert-info">
+                <p class="mb-2">Please log in to view your cart</p>
+                <a href="/Login" class="btn btn-sm btn-primary">
+                    Log In
+                </a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="cart-summary">
+            <div class="cart-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="bi bi-cart"></i> Shopping Cart
+                </h5>
+                <a href="/ShoppingCart" class="btn btn-sm btn-outline-primary">
+                    View Cart
+                </a>
+            </div>
+
+            <div class="cart-content mt-2">
+                @if (CartData == null || !CartData.Items.Any())
+                {
+                    <div class="empty-cart">
+                        <p class="text-muted mb-0">Your cart is empty</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="cart-items">
+                        @foreach (var item in CartData.Items.Take(MaxDisplayItems))
+                        {
+                            <div class="cart-item d-flex align-items-center mb-2 p-2 border-bottom">
+                                <div class="item-image me-2">
+                                    <img src="@item.ImageUrl"
+                                         alt="Book Cover"
+                                         class="cart-item-image"
+                                         style="width: 40px; height: 50px; object-fit: cover;"
+                                         onerror="this.onerror=null;this.src='/Content/images/default_c.jpg';" />
+                                </div>
+                                <div class="item-details flex-grow-1">
+                                    <div class="item-name">
+                                        <small><strong>@item.BookName</strong></small>
+                                    </div>
+                                    <div class="item-price">
+                                        <small class="text-success">$@item.Price.ToString("F2")</small>
+                                    </div>
+                                    @if (item.StockLevel <= 5 && item.StockLevel > 0)
+                                    {
+                                        <small class="text-warning">Only @item.StockLevel left!</small>
+                                    }
+                                    @if (item.StockLevel <= 0)
+                                    {
+                                        <small class="text-danger">Out of stock</small>
+                                    }
+                                </div>
+                                <div class="item-actions">
+                                    @if (ShowItemActions)
+                                    {
+                                        <button @onclick="@(() => RemoveItem(item.ShoppingCartItemId))"
+                                                class="btn btn-sm btn-outline-danger"
+                                                @onclick:preventDefault>
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="cart-total mt-3 p-2 bg-light">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong>Total: $@CartData.TotalPrice.ToString("F2")</strong>
+                            <div class="cart-actions">
+                                <a href="/Checkout" class="btn btn-sm btn-success me-2">
+                                    Checkout
+                                </a>
+                            </div>
+                        </div>
+                        <div class="mt-1">
+                            <small class="text-muted">
+                                @GetItemCountText()
+                            </small>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private readonly ILogger<CartSummaryControl> _logger;
+
+    [Inject]
+    public ILogger<CartSummaryControl> Logger { get; set; }
+
+    [Inject]
+    public IJSRuntime JSRuntime { get; set; }
+
+    [Parameter]
+    public CartSummaryData CartData { get; set; }
+
+    [Parameter]
+    public bool ShowLoginPrompt { get; set; } = false;
+
+    [Parameter]
+    public bool ShowItemActions { get; set; } = true;
+
+    [Parameter]
+    public int MaxDisplayItems { get; set; } = 5;
+
+    [Parameter]
+    public EventCallback<CartItemRemovedEventArgs> ItemRemoved { get; set; }
+
+    [Parameter]
+    public EventCallback CartUpdated { get; set; }
+
+    protected override void OnInitialized()
+    {
+        // Initialization logic if needed
+    }
+
+    private string GetItemCountText()
+    {
+        if (CartData == null || CartData.Items == null)
+            return "0 items";
+
+        var itemCount = CartData.Items.Count();
+        var displayText = itemCount == 1 ? "1 item" : $"{itemCount} items";
+        if (itemCount > MaxDisplayItems)
+        {
+            displayText += $" (showing {MaxDisplayItems})";
+        }
+        return displayText;
+    }
+
+    private async Task RemoveItem(int shoppingCartItemId)
+    {
+        if (await JSRuntime.InvokeAsync<bool>("confirm", new object[] { "Remove this item from cart?" }))
+        {
+            await ItemRemoved.InvokeAsync(new CartItemRemovedEventArgs(shoppingCartItemId));
+        }
+    }
+
+    public void RefreshCart()
+    {
+        StateHasChanged();
+    }
+
+    public void ShowAsLoginRequired()
+    {
+        ShowLoginPrompt = true;
+        StateHasChanged();
+    }
+
+    public class CartSummaryData
+    {
+        public decimal TotalPrice => Items?.Sum(x => x.Price) ?? 0;
+        public List<CartSummaryItem> Items { get; set; } = new List<CartSummaryItem>();
+    }
+
+    public class CartSummaryItem
+    {
+        public int ShoppingCartItemId { get; set; }
+        public long BookId { get; set; }
+        public string BookName { get; set; }
+        public decimal Price { get; set; }
+        public string ImageUrl { get; set; }
+        public int StockLevel { get; set; }
+        public bool HasLowStockLevels => StockLevel <= 5 && StockLevel > 0;
+        public bool IsOutOfStock => StockLevel <= 0;
+    }
+
+    public class CartItemRemovedEventArgs : EventArgs
+    {
+        public int ShoppingCartItemId { get; }
+
+        public CartItemRemovedEventArgs(int shoppingCartItemId)
+        {
+            ShoppingCartItemId = shoppingCartItemId;
+        }
+    }
+}

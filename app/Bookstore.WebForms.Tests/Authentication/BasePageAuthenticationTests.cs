@@ -1,11 +1,12 @@
 using System;
 using System.Security.Claims;
 using System.Security.Principal;
-using System.Web;
-using System.Web.UI;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using System.Threading.Tasks;
+
 
 namespace Bookstore.WebForms.Tests.Authentication
 {
@@ -13,21 +14,21 @@ namespace Bookstore.WebForms.Tests.Authentication
     public class BasePageAuthenticationTests
     {
         private TestBasePage _basePage;
-        private Mock<HttpContextBase> _mockHttpContext;
-        private Mock<HttpRequestBase> _mockRequest;
-        private Mock<HttpResponseBase> _mockResponse;
+        private Mock<HttpContext> _mockHttpContext;
+        private Mock<HttpRequest> _mockRequest;
+        private Mock<HttpResponse> _mockResponse;
 
         [TestInitialize]
         public void Setup()
         {
             _basePage = new TestBasePage();
-            _mockHttpContext = new Mock<HttpContextBase>();
-            _mockRequest = new Mock<HttpRequestBase>();
-            _mockResponse = new Mock<HttpResponseBase>();
+            _mockHttpContext = new Mock<HttpContext>();
+            _mockRequest = new Mock<HttpRequest>();
+            _mockResponse = new Mock<HttpResponse>();
 
             _mockHttpContext.Setup(c => c.Request).Returns(_mockRequest.Object);
             _mockHttpContext.Setup(c => c.Response).Returns(_mockResponse.Object);
-            _mockRequest.Setup(r => r.RawUrl).Returns("/test-page.aspx");
+            _mockRequest.Setup(r => r.Path).Returns("/test-page.aspx");
         }
 
         [TestMethod]
@@ -38,7 +39,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             identity.AddClaim(new Claim(ClaimTypes.Name, "testuser"));
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act
             var result = _basePage.TestIsUserAuthenticated;
@@ -54,7 +55,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             var identity = new ClaimsIdentity(); // Not authenticated
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act
             var result = _basePage.TestIsUserAuthenticated;
@@ -72,7 +73,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             identity.AddClaim(new Claim("family_name", "Doe"));
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act
             var result = _basePage.TestCurrentUserName;
@@ -89,7 +90,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             identity.AddClaim(new Claim("sub", "test-user-id"));
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act
             var result = _basePage.TestCurrentUserId;
@@ -106,7 +107,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             identity.AddClaim(new Claim(ClaimTypes.Role, "Administrators"));
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act
             var result = _basePage.TestIsUserInRole("Administrators");
@@ -123,7 +124,7 @@ namespace Bookstore.WebForms.Tests.Authentication
             identity.AddClaim(new Claim(ClaimTypes.Role, "Administrators"));
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act
             var result = _basePage.TestIsUserAdministrator;
@@ -139,30 +140,38 @@ namespace Bookstore.WebForms.Tests.Authentication
             var identity = new ClaimsIdentity(); // Not authenticated
             var user = new ClaimsPrincipal(identity);
             _mockHttpContext.Setup(c => c.User).Returns(user);
-            HttpContext.Current = _mockHttpContext.Object.ApplicationInstance.Context;
+            _basePage.HttpContext = _mockHttpContext.Object;
 
             // Act & Assert
             Assert.ThrowsException<InvalidOperationException>(() => _basePage.TestRequireAuthentication());
         }
 
         // Test implementation of BasePage to expose protected members
-        private class TestBasePage : BasePage
-        {
+        private class TestBasePage : BasePage {
+            private RequestDelegate _next = null;
+            public new HttpContext HttpContext { get; set; }
             public bool TestIsUserAuthenticated => IsUserAuthenticated;
             public string TestCurrentUserName => CurrentUserName;
             public string TestCurrentUserId => CurrentUserId;
             public bool TestIsUserAdministrator => IsUserAdministrator;
-            
+
             public bool TestIsUserInRole(string role) => IsUserInRole(role);
             public void TestRequireAuthentication() => RequireAuthentication();
             public void TestRequireRole(string role) => RequireRole(role);
             public void TestRequireAdministrator() => RequireAdministrator();
 
             // Override to prevent actual dependency injection during tests
-            protected override void OnPreInit(EventArgs e)
+            protected virtual void OnPreInit(EventArgs e)
             {
                 // Skip base implementation for tests
             }
+
+            public TestBasePage(RequestDelegate next)
+            {
+                _next = next;
+            }
+
+            public TestBasePage() {}
         }
     }
 }

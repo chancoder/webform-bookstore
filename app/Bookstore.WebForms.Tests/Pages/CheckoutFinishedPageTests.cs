@@ -2,11 +2,27 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using System.Web;
 using Bookstore.Domain.Orders;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+
+using System.Threading.Tasks;
+
+namespace Bookstore.WebForms.Tests.Pages.Models
+{
+    public class CheckoutFinishedItemViewModel
+    {
+        public int BookId { get; set; }
+        public string Bookname { get; set; }
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
+        public string Url { get; set; }
+        public decimal Total { get; set; }
+    }
+}
+
 
 namespace Bookstore.WebForms.Tests.Pages
 {
@@ -14,7 +30,7 @@ namespace Bookstore.WebForms.Tests.Pages
     public class CheckoutFinishedPageTests
     {
         private Mock<IOrderService> _mockOrderService;
-        private Mock<HttpContextBase> _mockHttpContext;
+        private Mock<HttpContext> _mockHttpContext;
         private Mock<HttpRequestBase> _mockHttpRequest;
         private Mock<HttpResponseBase> _mockHttpResponse;
         private TestableCheckoutFinishedPage _checkoutFinishedPage;
@@ -23,7 +39,7 @@ namespace Bookstore.WebForms.Tests.Pages
         public void Setup()
         {
             _mockOrderService = new Mock<IOrderService>();
-            _mockHttpContext = new Mock<HttpContextBase>();
+            _mockHttpContext = new Mock<HttpContext>();
             _mockHttpRequest = new Mock<HttpRequestBase>();
             _mockHttpResponse = new Mock<HttpResponseBase>();
 
@@ -48,7 +64,7 @@ namespace Bookstore.WebForms.Tests.Pages
 
             _mockHttpRequest.Setup(r => r.QueryString["orderId"]).Returns(orderId.ToString());
             _checkoutFinishedPage.SetCurrentUserId(userId);
-            
+
             _mockOrderService.Setup(s => s.GetOrderAsync(orderId))
                 .ReturnsAsync(order);
 
@@ -58,7 +74,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Assert
             Assert.IsNotNull(_checkoutFinishedPage.TestOrderItems);
             Assert.AreEqual(2, _checkoutFinishedPage.TestOrderItems.Count);
-            
+
             var firstItem = _checkoutFinishedPage.TestOrderItems.First();
             Assert.AreEqual("Test Book 1", firstItem.Bookname);
             Assert.AreEqual(10.99m, firstItem.Price);
@@ -126,7 +142,7 @@ namespace Bookstore.WebForms.Tests.Pages
 
             _mockHttpRequest.Setup(r => r.QueryString["orderId"]).Returns(orderId.ToString());
             _checkoutFinishedPage.SetCurrentUserId(userId);
-            
+
             _mockOrderService.Setup(s => s.GetOrderAsync(orderId))
                 .ReturnsAsync((Order)null);
 
@@ -149,7 +165,7 @@ namespace Bookstore.WebForms.Tests.Pages
 
             _mockHttpRequest.Setup(r => r.QueryString["orderId"]).Returns(orderId.ToString());
             _checkoutFinishedPage.SetCurrentUserId(userId);
-            
+
             _mockOrderService.Setup(s => s.GetOrderAsync(orderId))
                 .ReturnsAsync(order);
 
@@ -173,7 +189,7 @@ namespace Bookstore.WebForms.Tests.Pages
 
             _mockHttpRequest.Setup(r => r.QueryString["orderId"]).Returns(orderId.ToString());
             _checkoutFinishedPage.SetCurrentUserId(userId);
-            
+
             _mockOrderService.Setup(s => s.GetOrderAsync(orderId))
                 .ThrowsAsync(new Exception("Service error"));
 
@@ -262,17 +278,20 @@ namespace Bookstore.WebForms.Tests.Pages
     }
 
     // Testable version of CheckoutFinishedPage that exposes protected/private members for testing
-    public class TestableCheckoutFinishedPage : CheckoutFinished
+    public class TestableCheckoutFinishedPage
     {
+        private RequestDelegate _next = null;
         public List<Models.CheckoutFinishedItemViewModel> TestOrderItems { get; private set; }
         public bool TestErrorShown { get; private set; }
         public string TestErrorMessage { get; private set; }
         public bool TestOrderDetailsPanelVisible { get; private set; }
+        public IOrderService OrderService { get; set; }
 
-        private HttpContextBase _httpContext;
+        private HttpContext _httpContext;
         private string _currentUserId;
+        private List<Models.CheckoutFinishedItemViewModel> _orderItems;
 
-        public void SetHttpContext(HttpContextBase context)
+        public void SetHttpContext(HttpContext context)
         {
             _httpContext = context;
         }
@@ -287,7 +306,7 @@ namespace Bookstore.WebForms.Tests.Pages
             _orderItems = orderItems;
         }
 
-        protected override string CurrentUserId => _currentUserId;
+        protected virtual string CurrentUserId => _currentUserId;
 
         public async Task TestLoadOrderDetailsAsync()
         {
@@ -300,11 +319,11 @@ namespace Bookstore.WebForms.Tests.Pages
             BindControls();
         }
 
-        private new async Task LoadOrderDetailsAsync()
+        private async Task LoadOrderDetailsAsync()
         {
             try
             {
-                if (!int.TryParse(_httpContext.Request.QueryString["orderId"], out int orderId) || orderId <= 0)
+                if (!int.TryParse(_httpContext.Request.Query["orderId"], out int orderId) || orderId <= 0)
                 {
                     _httpContext.Response.Redirect("~/Default.aspx");
                     return;
@@ -339,7 +358,7 @@ namespace Bookstore.WebForms.Tests.Pages
             }
         }
 
-        private new void BindControls()
+        private void BindControls()
         {
             try
             {
@@ -359,10 +378,19 @@ namespace Bookstore.WebForms.Tests.Pages
             }
         }
 
-        private new void ShowError(string message)
+        private void ShowError(string message)
         {
             TestErrorShown = true;
             TestErrorMessage = message;
+        }
+
+        public TestableCheckoutFinishedPage()
+        {
+        }
+
+        public TestableCheckoutFinishedPage(RequestDelegate next)
+        {
+            _next = next;
         }
     }
 }

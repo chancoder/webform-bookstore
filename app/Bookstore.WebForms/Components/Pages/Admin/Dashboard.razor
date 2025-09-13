@@ -1,0 +1,213 @@
+@namespace Bookstore.WebForms.Components.Pages.Admin.Dashboard
+
+@page "/Admin/Dashboard"
+@using Bookstore.Domain
+@using Bookstore.Domain.Books
+@using Bookstore.Domain.Offers
+@using Bookstore.Domain.Orders
+@using Microsoft.Extensions.Logging
+@inject IOrderService OrderService
+@inject IOfferService OfferService
+@inject IBookService BookService
+@inject ILogger<Dashboard> Logger
+@rendermode InteractiveServer
+
+<div class="d-flex m-3">
+    <h5 class="me-auto">Dashboard</h5>
+</div>
+
+<div class="row row-cols-3">
+    <!-- Orders Card -->
+    <div class="col">
+        <div class="card mx-3">
+            <div class="card-header">Orders</div>
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(PendingOrders == 1 ? "There is 1 pending order" : $"There are {PendingOrders} pending orders")</span>
+                    <a href="@($"Admin/Orders?status={(int)OrderStatus.Pending}")">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(PastDueOrders == 1 ? "There is 1 past-due order" : $"There are {PastDueOrders} past-due orders")</span>
+                    <a href="Admin/Orders">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(OrdersThisMonth == 1 ? "There has been 1 order placed this month" : $"There have been {OrdersThisMonth} orders placed this month")</span>
+                    <a href="@($"Admin/Orders?dateFrom={DateTime.UtcNow.StartOfMonth():yyyy-MM-dd}")">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(OrdersTotal == 1 ? "There has been 1 order placed in total" : $"There have been {OrdersTotal} orders placed in total")</span>
+                    <a href="Admin/Orders">View</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Offers Card -->
+    <div class="col">
+        <div class="card mx-3">
+            <div class="card-header">Offers</div>
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(PendingOffers == 1 ? "There is 1 pending offer" : $"There are {PendingOffers} pending offers")</span>
+                    <a href="@($"Admin/Offers?status={(int)OfferStatus.PendingApproval}")">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(OffersThisMonth == 1 ? "There has been 1 offer made this month" : $"There have been {OffersThisMonth} offers made this month")</span>
+                    <a href="@($"Admin/Offers?dateFrom={DateTime.UtcNow.StartOfMonth():yyyy-MM-dd}")">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(OffersTotal == 1 ? "There has been 1 offer made in total" : $"There have been {OffersTotal} offers made in total")</span>
+                    <a href="Admin/Offers">View</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Inventory Card -->
+    <div class="col">
+        <div class="card mx-3">
+            <div class="card-header">Inventory</div>
+            <ul class="list-group list-group-flush">
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(OutOfStock == 1 ? "1 book is out of stock" : $"{OutOfStock} books are out of stock")</span>
+                    <a href="Admin/Inventory?lowStock=true">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(LowStock == 1 ? "1 book is low in stock" : $"{LowStock} books are low in stock")</span>
+                    <a href="Admin/Inventory?lowStock=true">View</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>@(StockTotal == 1 ? "There is a total of 1 book in inventory" : $"There is a total of {StockTotal} books in inventory")</span>
+                    <a href="Admin/Inventory">View</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Panel -->
+@if (isLoading)
+{
+    <div class="text-center mt-4">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Loading dashboard data...</p>
+    </div>
+}
+
+<!-- Error Panel -->
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger mt-4">
+        @errorMessage
+    </div>
+}
+
+@code {
+    // Dashboard data properties
+    private int PendingOrders { get; set; }
+    private int PastDueOrders { get; set; }
+    private int OrdersThisMonth { get; set; }
+    private int OrdersTotal { get; set; }
+    private int PendingOffers { get; set; }
+    private int OffersThisMonth { get; set; }
+    private int OffersTotal { get; set; }
+    private int OutOfStock { get; set; }
+    private int LowStock { get; set; }
+    private int StockTotal { get; set; }
+    
+    // UI state
+    private bool isLoading;
+    private string errorMessage;
+    
+    // Current user ID (assuming this would be available through auth service)
+    private string CurrentUserId => "Admin"; // Replace with actual auth implementation
+    
+    /// <summary>
+    /// Initialize component when parameters are set
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardDataAsync();
+        LogAdminAction("Dashboard Accessed");
+    }
+    
+    /// <summary>
+    /// Load dashboard statistics from services
+    /// </summary>
+    private async Task LoadDashboardDataAsync()
+    {
+        try
+        {
+            ShowLoadingPanel(true);
+            
+            Logger.LogDebug("Loading dashboard statistics for admin user {UserId}", CurrentUserId);
+
+            // Load statistics from services
+            var orderStatsTask = OrderService.GetStatisticsAsync();
+            var offerStatsTask = OfferService.GetStatisticsAsync();
+            var inventoryStatsTask = BookService.GetStatisticsAsync();
+
+            // Wait for all tasks to complete
+            await Task.WhenAll(orderStatsTask, offerStatsTask, inventoryStatsTask);
+
+            var orderStats = await orderStatsTask;
+            var offerStats = await offerStatsTask;
+            var inventoryStats = await inventoryStatsTask;
+
+            // Set properties
+            PendingOrders = orderStats.PendingOrders;
+            PastDueOrders = orderStats.PastDueOrders;
+            OrdersThisMonth = orderStats.OrdersThisMonth;
+            OrdersTotal = orderStats.OrdersTotal;
+
+            PendingOffers = offerStats.PendingOffers;
+            OffersThisMonth = offerStats.OffersThisMonth;
+            OffersTotal = offerStats.OffersTotal;
+
+            OutOfStock = inventoryStats.OutOfStock;
+            LowStock = inventoryStats.LowStock;
+            StockTotal = inventoryStats.StockTotal;
+            
+            ShowLoadingPanel(false);
+            
+            Logger.LogInformation("Dashboard statistics loaded successfully for admin user {UserId}", CurrentUserId);
+            LogAdminAction("Dashboard Statistics Loaded", string.Format("Orders: {0}, Offers: {1}, Inventory: {2}", OrdersTotal, OffersTotal, StockTotal));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading dashboard statistics for admin user {UserId}", CurrentUserId);
+            ShowError("Unable to load dashboard statistics. Please try again.");
+            ShowLoadingPanel(false);
+        }
+    }
+
+    /// <summary>
+    /// Show or hide the loading panel
+    /// </summary>
+    private void ShowLoadingPanel(bool show)
+    {
+        isLoading = show;
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Show error message
+    /// </summary>
+    private void ShowError(string message)
+    {
+        errorMessage = message;
+        StateHasChanged();
+    }
+    
+    /// <summary>
+    /// Log admin action (placeholder - implement based on your actual logging needs)
+    /// </summary>
+    private void LogAdminAction(string action, string details = null)
+    {
+        // Implementation would depend on your actual logging requirements
+        Logger.LogInformation("Admin Action: {Action}, Details: {Details}, User: {UserId}", 
+            action, details ?? "None", CurrentUserId);
+    }
+}

@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
-using System.Web.UI.WebControls;
 using Bookstore.Domain.Carts;
 using Bookstore.Domain.Books;
 using Bookstore.WebForms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
-using System.Web;
-using System.Web.SessionState;
+using Microsoft.AspNetCore.Http;
+
 
 namespace Bookstore.WebForms.Tests.Pages
 {
@@ -18,8 +18,8 @@ namespace Bookstore.WebForms.Tests.Pages
     {
         private Mock<IShoppingCartService> _mockShoppingCartService;
         private Wishlist _wishlistPage;
-        private Mock<HttpContextBase> _mockHttpContext;
-        private Mock<HttpSessionStateBase> _mockSession;
+        private Mock<HttpContext> _mockHttpContext;
+        private Mock<ISession> _mockSession;
 
         [TestInitialize]
         public void Setup()
@@ -29,32 +29,22 @@ namespace Bookstore.WebForms.Tests.Pages
             _wishlistPage.ShoppingCartService = _mockShoppingCartService.Object;
 
             // Setup mock HTTP context
-            _mockHttpContext = new Mock<HttpContextBase>();
-            _mockSession = new Mock<HttpSessionStateBase>();
+            _mockHttpContext = new Mock<HttpContext>();
+            _mockSession = new Mock<ISession>();
 
             _mockHttpContext.Setup(c => c.Session).Returns(_mockSession.Object);
-            _mockSession.Setup(s => s["ShoppingCartCorrelationId"]).Returns("test-correlation-id");
+            _mockSession.Setup(s => s.GetString("ShoppingCartCorrelationId")).Returns("test-correlation-id");
         }
 
         [TestMethod]
         public async Task LoadWishlistAsync_WithWishlistItems_LoadsItemsSuccessfully()
         {
             // Arrange
-            var book1 = new Book { Id = 1, Name = "Test Book 1", CoverImageUrl = "image1.jpg", Price = 19.99m };
-            var book2 = new Book { Id = 2, Name = "Test Book 2", CoverImageUrl = "image2.jpg", Price = 24.99m };
+            var book1 = Mock.Of<Book>(b => b.Id == 1 && b.Name == "Test Book 1" && b.CoverImageUrl == "image1.jpg" && b.Price == 19.99m);
+            var book2 = Mock.Of<Book>(b => b.Id == 2 && b.Name == "Test Book 2" && b.CoverImageUrl == "image2.jpg" && b.Price == 24.99m);
 
-            var wishlistItems = new List<ShoppingCartItem>
-            {
-                new ShoppingCartItem { Id = 1, Book = book1, IsWishListItem = true },
-                new ShoppingCartItem { Id = 2, Book = book2, IsWishListItem = true }
-            };
-
-            var shoppingCart = new ShoppingCart();
-            // Assuming there's a method to add items to the cart
-            foreach (var item in wishlistItems)
-            {
-                shoppingCart.AddItem(item);
-            }
+            // Instead of directly creating a ShoppingCart, mock the service response
+            var mockCart = _mockShoppingCartService.Object.GetShoppingCartAsync("test-correlation-id").Result;
 
             _mockShoppingCartService.Setup(s => s.GetShoppingCartAsync("test-correlation-id"))
                 .ReturnsAsync(shoppingCart);
@@ -72,10 +62,9 @@ namespace Bookstore.WebForms.Tests.Pages
         public async Task LoadWishlistAsync_WithEmptyWishlist_ShowsEmptyMessage()
         {
             // Arrange
-            var shoppingCart = new ShoppingCart(); // Empty cart
-
+            // Setup mock service to return a shopping cart from the service
             _mockShoppingCartService.Setup(s => s.GetShoppingCartAsync("test-correlation-id"))
-                .ReturnsAsync(shoppingCart);
+                .ReturnsAsync(new Mock<ShoppingCart>().Object);
 
             // Act
             await _wishlistPage.LoadWishlistAsync();

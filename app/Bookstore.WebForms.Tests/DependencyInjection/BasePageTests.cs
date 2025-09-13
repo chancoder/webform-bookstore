@@ -1,12 +1,14 @@
 using System;
-using System.Web;
-using System.Web.UI;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Autofac;
 using Autofac.Integration.Owin;
-using Microsoft.Owin;
 using Bookstore.WebForms;
+using Microsoft.AspNetCore.Owin;
+using Microsoft.AspNetCore.Http;
+using System.Threading.Tasks;
+using Microsoft.Owin;
+
 
 namespace Bookstore.WebForms.Tests.DependencyInjection
 {
@@ -15,7 +17,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
     {
         private TestBasePage _page;
         private Mock<ILifetimeScope> _mockLifetimeScope;
-        private Mock<HttpContextBase> _mockHttpContext;
+        private Mock<HttpContext> _mockHttpContext;
         private Mock<IOwinContext> _mockOwinContext;
 
         [TestInitialize]
@@ -23,7 +25,7 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         {
             _page = new TestBasePage();
             _mockLifetimeScope = new Mock<ILifetimeScope>();
-            _mockHttpContext = new Mock<HttpContextBase>();
+            _mockHttpContext = new Mock<HttpContext>();
             _mockOwinContext = new Mock<IOwinContext>();
         }
 
@@ -152,12 +154,13 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
         }
 
         // Test class that inherits from BasePage for testing
-        public class TestBasePage : BasePage
+        public class TestBasePage : Bookstore.WebForms.BasePage
         {
+            private RequestDelegate _next = null;
             private System.Security.Principal.IPrincipal _testUser;
             private HttpSessionStateBase _testSession;
 
-            public override System.Security.Principal.IPrincipal User => _testUser;
+            public System.Security.Principal.IPrincipal User => _testUser;
 
             public void SetUser(System.Security.Principal.IPrincipal user)
             {
@@ -169,13 +172,20 @@ namespace Bookstore.WebForms.Tests.DependencyInjection
                 _testSession = session;
             }
 
-            protected override HttpSessionStateBase Session => _testSession;
+            protected new HttpSessionStateBase Session => _testSession;
 
             // Expose protected methods for testing
             public new bool IsUserAuthenticated => base.IsUserAuthenticated;
             public new string CurrentUserName => base.CurrentUserName;
             public new void ShowError(string message) => base.ShowError(message);
             public new void ShowSuccess(string message) => base.ShowSuccess(message);
+
+            public TestBasePage() { }
+
+            public TestBasePage(RequestDelegate next)
+            {
+                _next = next;
+            }
         }
     }
 }

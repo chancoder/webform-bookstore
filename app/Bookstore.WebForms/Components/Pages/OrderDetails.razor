@@ -1,0 +1,142 @@
+@namespace Bookstore.WebForms.Components.Pages.OrderDetails
+
+@page "/OrderDetails"
+@using Bookstore.Domain
+@using Bookstore.Domain.Orders
+@using Microsoft.Extensions.Logging
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.WebUtilities
+@inject NavigationManager NavigationManager
+@inject IOrderService OrderService
+@inject ILogger<OrderDetails> Logger
+@rendermode InteractiveServer
+
+<div class="panel-body">
+    <h1>Order: #@orderId</h1>
+
+    <div class="container mt-1">
+        <h5>Status: @orderStatus</h5>
+        <h5>Delivery Date: @deliveryDate</h5>
+        <h5>Total cost: @totalCost</h5>
+    </div>
+
+    <div class="container mt-5">
+        <h2>Your Order:</h2>
+
+        <table class="table table-hover mt-5">
+            <thead class="thead-light">
+                <tr>
+                    <th>Cover</th>
+                    <th>Title</th>
+                    <th>Price</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in orderItems)
+                {
+                    <tr>
+                        <td>
+                            <img src="@item.ImageUrl"
+                                 class="img-thumbnail"
+                                 onerror="this.onerror=null;this.src='/Content/Images/default_c.jpg';"
+                                 style="max-width: 75px;max-height: 75px;" />
+                        </td>
+                        <td>
+                            <a href="@($"/BookDetails?id={item.BookId}")">@item.BookName</a>
+                        </td>
+                        <td>$@item.Price</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        
+        <a href="/Orders" class="btn">Back</a>
+    </div>
+</div>
+
+@code {
+    private int orderId;
+    private string orderStatus = string.Empty;
+    private string deliveryDate = string.Empty;
+    private string totalCost = string.Empty;
+    private List<OrderItemViewModel> orderItems = new List<OrderItemViewModel>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrderDetailsAsync();
+    }
+
+    private async Task LoadOrderDetailsAsync()
+    {
+        try
+        {
+            var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+            
+            if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("id", out var orderIdParam))
+            {
+                if (!int.TryParse(orderIdParam, out orderId))
+                {
+                    NavigationManager.NavigateTo("/Orders");
+                    return;
+                }
+            }
+            else
+            {
+                NavigationManager.NavigateTo("/Orders");
+                return;
+            }
+
+            var order = await OrderService.GetOrderAsync(orderId);
+            if (order == null)
+            {
+                NavigationManager.NavigateTo("/Orders");
+                return;
+            }
+
+            // Populate order details
+            orderId = order.Id;
+            orderStatus = order.OrderStatus.GetDescription();
+            
+            if (order.DeliveryDate == DateTime.MinValue)
+            {
+                deliveryDate = "Unknown";
+            }
+            else
+            {
+                deliveryDate = order.DeliveryDate.ToString("d");
+            }
+            
+            totalCost = order.Total.ToString("C");
+
+            // Bind order items
+            orderItems = order.OrderItems.Select(x => new OrderItemViewModel
+            {
+                BookId = x.BookId,
+                BookName = x.Book.Name,
+                ImageUrl = x.Book.CoverImageUrl,
+                Price = x.Book.Price
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "An error occurred while loading the order details");
+            ShowError("An error occurred while loading the order details. Please try again.");
+            NavigationManager.NavigateTo("/Orders");
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        // In a real application, you would implement this method to show an error message
+        // For example, using a toast notification or setting a state variable to display in the UI
+        Logger.LogError(message);
+    }
+
+    private class OrderItemViewModel
+    {
+        public int BookId { get; set; }
+        public string BookName { get; set; } = string.Empty;
+        public string ImageUrl { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+    }
+}

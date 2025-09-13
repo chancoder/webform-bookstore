@@ -1,0 +1,18 @@
+@namespace Bookstore.WebForms.Components.Pages.Test
+
+@page "/Test"
+@rendermode InteractiveServer
+@using System
+
+<h1>Test Page</h1>
+<p>This is a simple test page to check if the application is working.</p>
+<p>Current Time: @DateTime.Now.ToString()</p>
+
+@code {
+    // Simple test page - no authentication required
+    protected override void OnInitialized()
+    {
+        // This replaces the Page_Load method from WebForms
+        base.OnInitialized();
+    }
+}

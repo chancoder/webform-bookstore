@@ -1,0 +1,425 @@
+@namespace Bookstore.WebForms.Components.Pages.Admin.Offers
+
+@page "/Admin/Offers"
+@using Bookstore.Domain.Offers
+@using Bookstore.Domain.ReferenceData
+@using Bookstore.WebForms.Models
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.Extensions.Logging
+@using System.Collections.Generic
+@inject IOfferService OfferService
+@inject IReferenceDataService ReferenceDataService
+@inject ILogger<Offers> Logger
+@rendermode InteractiveServer
+
+<div class="d-flex m-3">
+    <h5 class="me-auto">Offers Management</h5>
+</div>
+
+<!-- Message Banner -->
+@if (showMessage)
+{
+    <div class="@messageClass mx-3">
+        @messageText
+    </div>
+}
+
+<!-- Filter Panel -->
+<div class="card mx-3">
+    <div class="card-body">
+        <div class="row row-cols-lg-auto g-3 align-items-center">
+            <div class="col-12">
+                <label for="BookNameFilterTextBox" class="visually-hidden">Book Name</label>
+                <input type="text" id="BookNameFilterTextBox" class="form-control" placeholder="Book Name" @bind="bookNameFilter" />
+            </div>
+
+            <div class="col-12">
+                <label for="AuthorFilterTextBox" class="visually-hidden">Author</label>
+                <input type="text" id="AuthorFilterTextBox" class="form-control" placeholder="Author" @bind="authorFilter" />
+            </div>
+
+            <div class="col-12">
+                <label for="GenreFilterDropDown" class="visually-hidden">Genre</label>
+                <select id="GenreFilterDropDown" class="form-select" value="@selectedGenreId" @onchange="GenreSelectionChanged">
+                    <option value="">Select Genre</option>
+                    @if (genres != null)
+                    {
+                        foreach (var genre in genres)
+                        {
+                            <option value="@genre.Value">@genre.Text</option>
+                        }
+                    }
+                </select>
+            </div>
+
+            <div class="col-12">
+                <label for="ConditionFilterDropDown" class="visually-hidden">Condition</label>
+                <select id="ConditionFilterDropDown" class="form-select" value="@selectedConditionId" @onchange="ConditionSelectionChanged">
+                    <option value="">Select Condition</option>
+                    @if (bookConditions != null)
+                    {
+                        foreach (var condition in bookConditions)
+                        {
+                            <option value="@condition.Value">@condition.Text</option>
+                        }
+                    }
+                </select>
+            </div>
+
+            <div class="col-12">
+                <label for="OfferStatusFilterDropDown" class="visually-hidden">Status</label>
+                <select id="OfferStatusFilterDropDown" class="form-select" value="@selectedOfferStatus" @onchange="OfferStatusSelectionChanged">
+                    <option value="">All Statuses</option>
+                    @if (offerStatuses != null)
+                    {
+                        foreach (var status in offerStatuses)
+                        {
+                            <option value="@status.Value">@status.Text</option>
+                        }
+                    }
+                </select>
+            </div>
+
+            <div class="col-12">
+                <button class="btn btn-primary" @onclick="FilterButton_Click">Filter</button>
+            </div>
+
+            <div class="col-12">
+                <button class="btn btn-secondary" @onclick="ClearButton_Click">Clear</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Offers Grid -->
+<div class="card m-3">
+    <div class="card-header">
+        <div class="d-flex justify-content-end">
+            <Pagination CurrentPage="@currentPage"
+                       TotalPages="@totalPages"
+                       HasPreviousPage="@hasPreviousPage"
+                       HasNextPage="@hasNextPage" />
+        </div>
+    </div>
+
+    <div class="card-body">
+        @if (offers == null || !offers.Any())
+        {
+            <p>No offers found.</p>
+        }
+        else
+        {
+            <table class="table table-striped table-hover">
+                <thead>
+                    <tr>
+                        <th>Book Name</th>
+                        <th>Author</th>
+                        <th>Customer</th>
+                        <th>Genre</th>
+                        <th>Condition</th>
+                        <th>Offer Price</th>
+                        <th>Status</th>
+                        <th>Offer Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var offer in offers)
+                    {
+                        <tr>
+                            <td>@offer.BookName</td>
+                            <td>@offer.Author</td>
+                            <td>@offer.CustomerName</td>
+                            <td>@offer.Genre</td>
+                            <td>@offer.Condition</td>
+                            <td>@offer.FormattedOfferPrice</td>
+                            <td>@offer.OfferStatusText</td>
+                            <td>@offer.FormattedOfferDate</td>
+                            <td>
+                                <div class="hstack gap-2">
+                                    @if (offer.OfferStatus == OfferStatus.PendingApproval)
+                                    {
+                                        <button class="btn btn-sm btn-success"
+                                                @onclick="@(() => ApproveOffer(offer.OfferId))"
+                                                @onclick:preventDefault>
+                                            Approve
+                                        </button>
+
+                                        <button class="btn btn-sm btn-danger"
+                                                @onclick="@(() => RejectOffer(offer.OfferId))"
+                                                @onclick:preventDefault>
+                                            Reject
+                                        </button>
+                                    }
+
+                                    @if (offer.OfferStatus == OfferStatus.Approved)
+                                    {
+                                        <button class="btn btn-sm btn-info"
+                                                @onclick="@(() => MarkReceived(offer.OfferId))"
+                                                @onclick:preventDefault>
+                                            Mark Received
+                                        </button>
+                                    }
+
+                                    @if (offer.OfferStatus == OfferStatus.Received)
+                                    {
+                                        <button class="btn btn-sm btn-warning"
+                                                @onclick="@(() => MarkPaid(offer.OfferId))"
+                                                @onclick:preventDefault>
+                                            Mark Paid
+                                        </button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <div class="card-footer">
+        <div class="d-flex justify-content-end">
+            <Pagination CurrentPage="@currentPage"
+                       TotalPages="@totalPages"
+                       HasPreviousPage="@hasPreviousPage"
+                       HasNextPage="@hasNextPage" />
+        </div>
+    </div>
+</div>
+
+@code {
+    // Simple replacement for System.Web.UI.WebControls.ListItem
+    public class ListItem
+    {
+        public string Value { get; set; }
+        public string Text { get; set; }
+    }
+
+    private AdminOffersIndexViewModel _viewModel;
+    private const int DefaultPageSize = 10;
+
+    // Filter properties
+    private string bookNameFilter = "";
+    private string authorFilter = "";
+    private string selectedGenreId = "";
+    private string selectedConditionId = "";
+    private string selectedOfferStatus = "";
+
+    // Message properties
+    private bool showMessage = false;
+    private string messageText = "";
+    private string messageClass = "alert alert-success mx-3";
+
+    // Data collections
+    private IEnumerable<dynamic> offers;
+    private List<ListItem> genres;
+    private List<ListItem> bookConditions;
+    private List<ListItem> offerStatuses;
+
+    // Pagination properties
+    private int currentPage = 1;
+    private int totalPages = 1;
+    private bool hasPreviousPage = false;
+    private bool hasNextPage = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializePageAsync();
+    }
+
+    private async Task InitializePageAsync()
+    {
+        try
+        {
+            await LoadDataAsync();
+            BindControls();
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error loading offers: {ex.Message}");
+            Logger.LogError(ex, "Error loading offers");
+        }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        var filters = GetFiltersFromControls();
+        var pageIndex = GetCurrentPageIndex();
+
+        var offersData = await OfferService.GetOffersAsync(filters, pageIndex, DefaultPageSize);
+        var referenceData = await ReferenceDataService.GetAllReferenceDataAsync();
+
+        _viewModel = new AdminOffersIndexViewModel(offersData, referenceData);
+    }
+
+    private OfferFilters GetFiltersFromControls()
+    {
+        return new OfferFilters
+        {
+            BookName = bookNameFilter.Trim(),
+            Author = authorFilter.Trim(),
+            GenreId = GetSelectedDropDownValue(selectedGenreId),
+            ConditionId = GetSelectedDropDownValue(selectedConditionId),
+            OfferStatus = GetSelectedOfferStatus()
+        };
+    }
+
+    private int? GetSelectedDropDownValue(string value)
+    {
+        if (int.TryParse(value, out int result) && result > 0)
+            return result;
+        return null;
+    }
+
+    private OfferStatus? GetSelectedOfferStatus()
+    {
+        if (Enum.TryParse<OfferStatus>(selectedOfferStatus, out OfferStatus status))
+            return status;
+        return null;
+    }
+
+    private int GetCurrentPageIndex()
+    {
+        // In Blazor, we'll maintain the page as a component state
+        return currentPage;
+    }
+
+    private void BindControls()
+    {
+        if (_viewModel == null) return;
+
+        // Bind data collections
+        genres = _viewModel.Genres;
+        bookConditions = _viewModel.BookConditions;
+        offerStatuses = _viewModel.OfferStatuses;
+        offers = _viewModel.Items;
+
+        // Set pagination properties
+        currentPage = _viewModel.CurrentPage;
+        totalPages = _viewModel.TotalPages;
+        hasPreviousPage = _viewModel.HasPreviousPage;
+        hasNextPage = _viewModel.HasNextPage;
+
+        // Restore filter values
+        RestoreFilterValues();
+    }
+
+    private void RestoreFilterValues()
+    {
+        if (_viewModel?.Filters == null) return;
+
+        bookNameFilter = _viewModel.Filters.BookName ?? "";
+        authorFilter = _viewModel.Filters.Author ?? "";
+
+        selectedGenreId = _viewModel.Filters.GenreId?.ToString() ?? "";
+        selectedConditionId = _viewModel.Filters.ConditionId?.ToString() ?? "";
+        selectedOfferStatus = _viewModel.Filters.OfferStatus?.ToString() ?? "";
+    }
+
+    private void GenreSelectionChanged(ChangeEventArgs e)
+    {
+        selectedGenreId = e.Value?.ToString() ?? "";
+    }
+
+    private void ConditionSelectionChanged(ChangeEventArgs e)
+    {
+        selectedConditionId = e.Value?.ToString() ?? "";
+    }
+
+    private void OfferStatusSelectionChanged(ChangeEventArgs e)
+    {
+        selectedOfferStatus = e.Value?.ToString() ?? "";
+    }
+
+    private async Task FilterButton_Click()
+    {
+        await InitializePageAsync();
+    }
+
+    private async Task ClearButton_Click()
+    {
+        ClearFilters();
+        await InitializePageAsync();
+    }
+
+    private void ClearFilters()
+    {
+        bookNameFilter = "";
+        authorFilter = "";
+        selectedGenreId = "";
+        selectedConditionId = "";
+        selectedOfferStatus = "";
+    }
+
+    private async Task ApproveOffer(int offerId)
+    {
+        if (await ConfirmAction("Are you sure you want to approve this offer?"))
+        {
+            await UpdateOfferStatus(offerId, OfferStatus.Approved, "The offer has been approved");
+        }
+    }
+
+    private async Task RejectOffer(int offerId)
+    {
+        if (await ConfirmAction("Are you sure you want to reject this offer?"))
+        {
+            await UpdateOfferStatus(offerId, OfferStatus.Rejected, "The offer has been rejected");
+        }
+    }
+
+    private async Task MarkReceived(int offerId)
+    {
+        if (await ConfirmAction("Confirm that the book has been received?"))
+        {
+            await UpdateOfferStatus(offerId, OfferStatus.Received, "The book has been received");
+        }
+    }
+
+    private async Task MarkPaid(int offerId)
+    {
+        if (await ConfirmAction("Confirm that the customer has been paid?"))
+        {
+            await UpdateOfferStatus(offerId, OfferStatus.Paid, "The customer has been paid");
+        }
+    }
+
+    private async Task UpdateOfferStatus(int offerId, OfferStatus newStatus, string successMessage)
+    {
+        try
+        {
+            var dto = new UpdateOfferStatusDto(offerId, newStatus);
+            await OfferService.UpdateOfferStatusAsync(dto);
+
+            ShowSuccessMessage(successMessage);
+            await InitializePageAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error updating offer status: {ex.Message}");
+            Logger.LogError(ex, "Error updating offer status");
+        }
+    }
+
+    // In a real implementation, this would use a JavaScript interop or a modal component
+    private Task<bool> ConfirmAction(string message)
+    {
+        // For simplicity, we'll always return true
+        // In a real app, you'd use JS interop to show a confirmation dialog
+        return Task.FromResult(true);
+    }
+
+    private void ShowSuccessMessage(string message)
+    {
+        messageText = message;
+        messageClass = "alert alert-success mx-3";
+        showMessage = true;
+    }
+
+    private void ShowErrorMessage(string message)
+    {
+        messageText = message;
+        messageClass = "alert alert-danger mx-3";
+        showMessage = true;
+    }
+}

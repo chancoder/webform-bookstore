@@ -1,0 +1,183 @@
+@namespace Bookstore.WebForms.Components.Pages.Admin.ReferenceDataCreateUpdate
+
+@page "/Admin/ReferenceDataCreateUpdate"
+@page "/Admin/ReferenceDataCreateUpdate/{Id:int?}"
+@using Bookstore.Domain.ReferenceData
+@using Bookstore.WebForms.Models
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@using Microsoft.Extensions.Logging
+@inject NavigationManager NavigationManager
+@inject IReferenceDataService ReferenceDataService
+@inject ILogger<ReferenceDataCreateUpdate> Logger
+@inject ProtectedSessionStorage SessionStorage
+@rendermode InteractiveServer
+
+<div class="d-flex m-3">
+    <h5 class="me-auto">
+        @PageTitle
+    </h5>
+    <a href="~/Admin/ReferenceData" class="btn btn-secondary">Back to List</a>
+</div>
+
+<!-- Message Banner -->
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div class="alert alert-danger mx-3">
+        @ErrorMessage
+    </div>
+}
+
+<!-- Reference Data Form -->
+<div class="card mx-3">
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <EditForm Model="@_viewModel" OnValidSubmit="HandleValidSubmit" FormName="referenceDataForm">
+                    <DataAnnotationsValidator />
+                    
+                    <div class="mb-3">
+                        <label for="referenceDataType" class="form-label">Reference Data Type</label>
+                        <select id="referenceDataType" value="@SelectedReferenceDataTypeValue" @onchange="ReferenceDataTypeChanged" class="form-select">
+                            <option value="">Select Type</option>
+                            @foreach (var dataType in _viewModel.DataTypes)
+                            {
+                                <option value="@dataType.Value">@dataType.Text</option>
+                            }
+                        </select>
+                        <ValidationMessage For="@(() => _viewModel.SelectedReferenceDataType)" class="text-danger" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="text" class="form-label">Text</label>
+                        <InputText id="text" @bind-Value="_viewModel.Text" class="form-control" maxlength="100" />
+                        <ValidationMessage For="@(() => _viewModel.Text)" class="text-danger" />
+                    </div>
+
+                    <div class="mb-3">
+                        <button type="submit" class="btn btn-primary me-2">@SubmitButtonText</button>
+                        <a href="~/Admin/ReferenceData" class="btn btn-secondary">Cancel</a>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Validation Summary -->
+<div class="mx-3">
+    <ValidationSummary class="alert alert-danger" />
+</div>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private AdminReferenceDataCreateUpdateViewModel _viewModel = new();
+    private string PageTitle => _viewModel?.PageTitle ?? "Create Reference Data";
+    private string SubmitButtonText => _viewModel?.SubmitButtonText ?? "Create";
+    private string ErrorMessage { get; set; }
+    private string SelectedReferenceDataTypeValue => _viewModel.SelectedReferenceDataType != default
+        ? ((int)_viewModel.SelectedReferenceDataType).ToString()
+        : "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await InitializePageAsync();
+    }
+
+    private async Task InitializePageAsync()
+    {
+        try
+        {
+            if (Id.HasValue)
+            {
+                await LoadExistingReferenceDataAsync();
+            }
+            else
+            {
+                LoadNewReferenceData();
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error loading reference data: {ex.Message}");
+            Logger.LogError(ex, "Error loading reference data");
+        }
+    }
+
+    private async Task LoadExistingReferenceDataAsync()
+    {
+        var referenceDataItem = await ReferenceDataService.GetReferenceDataItemAsync(Id.Value);
+        _viewModel = new AdminReferenceDataCreateUpdateViewModel(referenceDataItem);
+    }
+
+    private void LoadNewReferenceData()
+    {
+        _viewModel = new AdminReferenceDataCreateUpdateViewModel();
+        
+        // Check if a specific reference data type was requested
+        var uri = new Uri(NavigationManager.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        var typeParam = query["type"];
+        
+        if (!string.IsNullOrEmpty(typeParam) && Enum.TryParse<ReferenceDataType>(typeParam, out var selectedType))
+        {
+            _viewModel.SelectedReferenceDataType = selectedType;
+        }
+    }
+
+    private void ReferenceDataTypeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int typeValue))
+        {
+            _viewModel.SelectedReferenceDataType = (ReferenceDataType)typeValue;
+        }
+        else
+        {
+            _viewModel.SelectedReferenceDataType = default;
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        try
+        {
+            if (Id.HasValue)
+            {
+                await UpdateReferenceDataAsync();
+            }
+            else
+            {
+                await CreateReferenceDataAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error saving reference data: {ex.Message}");
+            Logger.LogError(ex, "Error saving reference data");
+        }
+    }
+
+    private async Task CreateReferenceDataAsync()
+    {
+        var dto = new CreateReferenceDataItemDto(_viewModel.SelectedReferenceDataType, _viewModel.Text.Trim());
+        await ReferenceDataService.CreateAsync(dto);
+
+        await SessionStorage.SetAsync("SuccessMessage", "Reference data created successfully.");
+        NavigationManager.NavigateTo("~/Admin/ReferenceData");
+    }
+
+    private async Task UpdateReferenceDataAsync()
+    {
+        var dto = new UpdateReferenceDataItemDto(Id.Value, _viewModel.SelectedReferenceDataType, _viewModel.Text.Trim());
+        await ReferenceDataService.UpdateAsync(dto);
+
+        await SessionStorage.SetAsync("SuccessMessage", "Reference data updated successfully.");
+        NavigationManager.NavigateTo("~/Admin/ReferenceData");
+    }
+
+    private void ShowErrorMessage(string message)
+    {
+        ErrorMessage = message;
+    }
+}

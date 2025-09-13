@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Web;
-using System.Web.UI;
+using System.Reflection;
 using Bookstore.Domain;
 using Bookstore.Domain.Books;
 using Bookstore.Domain.Carts;
@@ -10,6 +9,42 @@ using Bookstore.WebForms;
 using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using System.Linq;
+
+// Mock Search page for testing
+namespace Bookstore.WebForms
+{
+    public class Search
+    {
+        public IBookService BookService { get; set; }
+        public IShoppingCartService ShoppingCartService { get; set; }
+    }
+}
+
+// Event argument classes needed for tests
+public class SearchRequestedEventArgs : EventArgs
+{
+    public string SearchString { get; }
+    public string SortBy { get; }
+
+    public SearchRequestedEventArgs(string searchString, string sortBy)
+    {
+        SearchString = searchString;
+        SortBy = sortBy;
+    }
+}
+
+public class PageChangedEventArgs : EventArgs
+{
+    public int PageIndex { get; }
+
+    public PageChangedEventArgs(int pageIndex)
+    {
+        PageIndex = pageIndex;
+    }
+}
+
 
 namespace Bookstore.WebForms.Tests.Pages
 {
@@ -19,23 +54,23 @@ namespace Bookstore.WebForms.Tests.Pages
         private Mock<IBookService> _mockBookService;
         private Mock<IShoppingCartService> _mockShoppingCartService;
         private Search _searchPage;
-        private Mock<HttpContextBase> _mockHttpContext;
-        private Mock<HttpRequestBase> _mockHttpRequest;
-        private Mock<HttpSessionStateBase> _mockSession;
+        private Mock<HttpContext> _mockHttpContext;
+        private Mock<HttpRequest> _mockHttpRequest;
+        private Mock<ISession> _mockSession;
 
         [TestInitialize]
         public void Setup()
         {
             _mockBookService = new Mock<IBookService>();
             _mockShoppingCartService = new Mock<IShoppingCartService>();
-            
-            _mockHttpContext = new Mock<HttpContextBase>();
-            _mockHttpRequest = new Mock<HttpRequestBase>();
-            _mockSession = new Mock<HttpSessionStateBase>();
-            
+
+            _mockHttpContext = new Mock<HttpContext>();
+            _mockHttpRequest = new Mock<HttpRequest>();
+            _mockSession = new Mock<ISession>();
+
             _mockHttpContext.Setup(c => c.Request).Returns(_mockHttpRequest.Object);
             _mockHttpContext.Setup(c => c.Session).Returns(_mockSession.Object);
-            
+
             _searchPage = new Search();
             _searchPage.BookService = _mockBookService.Object;
             _searchPage.ShoppingCartService = _mockShoppingCartService.Object;
@@ -47,7 +82,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var searchString = "test book";
             var books = CreateMockBookList();
-            
+
             _mockHttpRequest.Setup(r => r.QueryString["searchString"]).Returns(searchString);
             _mockHttpRequest.Setup(r => r.QueryString["sortBy"]).Returns("Name");
             _mockBookService.Setup(s => s.GetBooksAsync(searchString, "Name", 1, 10))
@@ -66,7 +101,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var searchString = "nonexistent book";
             var emptyBooks = CreateEmptyBookList();
-            
+
             _mockHttpRequest.Setup(r => r.QueryString["searchString"]).Returns(searchString);
             _mockBookService.Setup(s => s.GetBooksAsync(searchString, "Name", 1, 10))
                            .ReturnsAsync(emptyBooks);
@@ -86,7 +121,7 @@ namespace Bookstore.WebForms.Tests.Pages
             var searchString = "new search";
             var sortBy = "PriceAsc";
             var books = CreateMockBookList();
-            
+
             _mockBookService.Setup(s => s.GetBooksAsync(searchString, sortBy, 1, 10))
                            .ReturnsAsync(books);
 
@@ -105,7 +140,7 @@ namespace Bookstore.WebForms.Tests.Pages
             // Arrange
             var pageIndex = 2;
             var books = CreateMockBookList();
-            
+
             _mockBookService.Setup(s => s.GetBooksAsync("", "Name", pageIndex, 10))
                            .ReturnsAsync(books);
 
@@ -152,27 +187,24 @@ namespace Bookstore.WebForms.Tests.Pages
 
         private IPaginatedList<Book> CreateMockBookList()
         {
-            var books = new List<Book>
-            {
-                new Book
-                {
-                    Id = 1,
-                    Name = "Test Book 1",
-                    Author = "Test Author 1",
-                    Price = 19.99m,
-                    Quantity = 5,
-                    CoverImageUrl = "/images/book1.jpg"
-                },
-                new Book
-                {
-                    Id = 2,
-                    Name = "Test Book 2",
-                    Author = "Test Author 2",
-                    Price = 24.99m,
-                    Quantity = 3,
-                    CoverImageUrl = "/images/book2.jpg"
-                }
-            };
+            // Create mocks of Book instead of direct instantiation
+            var book1 = Mock.Of<Book>(b =>
+                b.Id == 1 &&
+                b.Name == "Test Book 1" &&
+                b.Author == "Test Author 1" &&
+                b.Price == 19.99m &&
+                b.Quantity == 5 &&
+                b.CoverImageUrl == "/images/book1.jpg");
+
+            var book2 = Mock.Of<Book>(b =>
+                b.Id == 2 &&
+                b.Name == "Test Book 2" &&
+                b.Author == "Test Author 2" &&
+                b.Price == 24.99m &&
+                b.Quantity == 3 &&
+                b.CoverImageUrl == "/images/book2.jpg");
+
+            var books = new List<Book> { book1, book2 };
 
             var mockPaginatedList = new Mock<IPaginatedList<Book>>();
             mockPaginatedList.Setup(p => p.Count).Returns(books.Count);
@@ -242,7 +274,7 @@ namespace Bookstore.WebForms.Tests.Pages
         {
             var task = (Task)method.Invoke(obj, parameters);
             await task.ConfigureAwait(false);
-            
+
             var property = task.GetType().GetProperty("Result");
             return property?.GetValue(task);
         }

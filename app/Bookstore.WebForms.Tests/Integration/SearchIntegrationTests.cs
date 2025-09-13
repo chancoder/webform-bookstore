@@ -7,6 +7,100 @@ using Bookstore.WebForms.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 
+// Mock implementations of web controls for testing purposes
+namespace Bookstore.WebForms.Controls
+{
+    public class SearchFilterControl
+    {
+        public SearchCriteria SearchCriteria { get; set; } = new SearchCriteria();
+
+        public void SetSearchCriteria(string searchString, string sortBy)
+        {
+            SearchCriteria.SearchString = searchString;
+            SearchCriteria.SortBy = sortBy;
+        }
+    }
+
+    public class BookListControl
+    {
+        public object DataSource { get; set; }
+        public void DataBind() { }
+    }
+
+    public class PaginationControl
+    {
+        public PaginationData PaginationData { get; private set; }
+
+        public void SetPaginationData(int currentPage, int totalPages, bool hasPreviousPage, bool hasNextPage)
+        {
+            PaginationData = new PaginationData
+            {
+                CurrentPage = currentPage,
+                TotalPages = totalPages,
+                HasPreviousPage = hasPreviousPage,
+                HasNextPage = hasNextPage
+            };
+        }
+    }
+
+    public class PaginationData
+    {
+        public int CurrentPage { get; set; }
+        public int TotalPages { get; set; }
+        public bool HasPreviousPage { get; set; }
+        public bool HasNextPage { get; set; }
+    }
+
+    public class SearchRequestedEventArgs : EventArgs
+    {
+        public string SearchString { get; }
+        public string SortBy { get; }
+
+        public SearchRequestedEventArgs(string searchString, string sortBy)
+        {
+            SearchString = searchString;
+            SortBy = sortBy;
+        }
+    }
+
+    public class PageChangedEventArgs : EventArgs
+    {
+        public int NewPageNumber { get; }
+        public int NewPageIndex { get; }
+
+        public PageChangedEventArgs(int pageNumber)
+        {
+            NewPageNumber = pageNumber;
+            NewPageIndex = pageNumber;
+        }
+    }
+
+    public class SearchCriteria
+    {
+        public string SearchString { get; set; } = string.Empty;
+        public string SortBy { get; set; } = "Name";
+
+        public bool HasFilters()
+        {
+            return !string.IsNullOrEmpty(SearchString);
+        }
+    }
+
+    public class BookListItem
+    {
+        public int BookId { get; set; }
+        public string BookName { get; set; }
+        public decimal BookPrice { get; set; }
+        public string CoverImageUrl { get; set; }
+        public bool HasLowStockLevels { get; set; }
+        public bool IsInStock { get; set; }
+        public string Author { get; set; }
+        public string GenreName { get; set; }
+        public string PublisherName { get; set; }
+        public int Quantity { get; set; }
+    }
+}
+
 namespace Bookstore.WebForms.Tests.Integration
 {
     [TestClass]
@@ -60,17 +154,14 @@ namespace Bookstore.WebForms.Tests.Integration
         {
             // Arrange
             var control = new BookListControl();
-            var books = new List<Bookstore.Domain.Books.Book>
-            {
-                new Book
-                {
-                    Id = 1,
-                    Name = "Test Book",
-                    Price = 19.99m,
-                    Quantity = 5,
-                    CoverImageUrl = "/images/test.jpg"
-                }
-            };
+            var mockBook = new Mock<Bookstore.Domain.Books.Book>();
+            mockBook.Setup(b => b.Id).Returns(1);
+            mockBook.Setup(b => b.Name).Returns("Test Book");
+            mockBook.Setup(b => b.Price).Returns(19.99m);
+            mockBook.Setup(b => b.Quantity).Returns(5);
+            mockBook.Setup(b => b.CoverImageUrl).Returns("/images/test.jpg");
+
+            var books = new List<Bookstore.Domain.Books.Book> { mockBook.Object };
             control.DataSource = books;
 
             // Act & Assert

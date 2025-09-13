@@ -1,0 +1,186 @@
+@namespace Bookstore.WebForms.Components.Pages.CheckoutFinished
+
+@page "/CheckoutFinished"
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Threading.Tasks
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Logging
+@using Bookstore.Domain.Orders
+@using Microsoft.AspNetCore.Http
+@using Microsoft.AspNetCore.Components.Web
+@inject IOrderService OrderService
+@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<CheckoutFinished> Logger
+@rendermode InteractiveServer
+
+<div class="panel-body">
+    @if (showError)
+    {
+        <div class="alert alert-danger">
+            @errorMessage
+        </div>
+    }
+
+    <table width="100%" height="100%" cellpadding="0" cellspacing="0">
+        <tr>
+            <td valign="middle" align="center">
+                <h2>Order Placed Successfully!</h2>
+            </td>
+        </tr>
+    </table>
+
+    <br />
+    <br />
+    <div class="container" style="text-align: center">
+        <ul class="time-horizontal">
+            <li style="color:red"><b></b>Cart</li>
+            <li style="color:red"><b></b>Choose Address</li>
+            <li style="color:red"><b></b>Finish</li>
+        </ul>
+    </div>
+    <br />
+    <br />
+
+    @if (orderItems != null && orderItems.Any())
+    {
+        <table class="table" width="700">
+            <thead>
+                <tr>
+                    <th>Cover</th>
+                    <th>Name</th>
+                    <th>Price</th>
+                    <th>Quantity</th>
+                    <th>Total</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in orderItems)
+                {
+                    <tr>
+                        <td>
+                            <img src="@item.Url" height="80" width="50" onerror="this.onerror=null;this.src='/images/default_c.jpg';" />
+                        </td>
+                        <td>
+                            @item.Bookname
+                        </td>
+                        <td>
+                            $@item.Price
+                        </td>
+                        <td>
+                            @item.Quantity
+                        </td>
+                        <td>
+                            $@item.Total
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <a href="/Default">Back to home</a>
+</div>
+
+@code {
+    private List<CheckoutFinishedItemViewModel> orderItems;
+    private bool showError = false;
+    private string errorMessage = string.Empty;
+    private string currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Require authentication for order confirmation
+            await RequireAuthentication();
+
+            await LoadOrderDetailsAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading checkout finished page for user {UserId}", currentUserId);
+            ShowError("An error occurred while loading your order confirmation. Please contact support if this issue persists.");
+        }
+    }
+
+    private async Task RequireAuthentication()
+    {
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (!user.Identity.IsAuthenticated)
+        {
+            NavigationManager.NavigateTo("/Account/Login", true);
+            return;
+        }
+
+        currentUserId = user.FindFirst(c => c.Type == "sub")?.Value;
+    }
+
+    protected async Task LoadOrderDetailsAsync()
+    {
+        try
+        {
+            // Get order ID from query string
+            var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+            if (!Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).TryGetValue("orderId", out var orderIdValue) ||
+                !int.TryParse(orderIdValue, out int orderId) || orderId <= 0)
+            {
+                NavigationManager.NavigateTo("/Default", true);
+                return;
+            }
+
+            // Load order details
+            var order = await OrderService.GetOrderAsync(orderId);
+            if (order == null)
+            {
+                ShowError("Order not found.");
+                return;
+            }
+
+            // Verify that the order belongs to the current user
+            if (order.Customer.Sub != currentUserId)
+            {
+                NavigationManager.NavigateTo("/Unauthorized", true);
+                return;
+            }
+
+            // Convert to view models
+            orderItems = order.OrderItems.Select(x => new CheckoutFinishedItemViewModel
+            {
+                BookId = x.Book.Id,
+                Bookname = x.Book.Name,
+                Price = x.Book.Price,
+                Quantity = x.Quantity,
+                Url = x.Book.CoverImageUrl,
+                Total = x.Book.Price * x.Quantity
+            }).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading order details for user {UserId}", currentUserId);
+            throw;
+        }
+    }
+
+    private void ShowError(string message)
+    {
+        showError = true;
+        errorMessage = message;
+    }
+
+    // View model for order items
+    public class CheckoutFinishedItemViewModel
+    {
+        public int BookId { get; set; }
+        public string Bookname { get; set; }
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
+        public string Url { get; set; }
+        public decimal Total { get; set; }
+    }
+}

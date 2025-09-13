@@ -1,0 +1,223 @@
+@namespace Bookstore.WebForms.Components.Pages.Wishlist
+
+@page "/Wishlist"
+@rendermode InteractiveServer
+@using Bookstore.Domain.Carts
+@using Microsoft.Extensions.Logging
+@inject IShoppingCartService ShoppingCartService
+@inject ILogger<Wishlist> Logger
+@inject NavigationManager NavigationManager
+
+<div class="panel-body">
+    <h1>Wishlist</h1>
+    <br />
+
+    @if (isEmptyWishlist)
+    {
+        <h2>Your wishlist is empty.</h2>
+    }
+    else
+    {
+        <table class="table">
+            <thead class="thead-light">
+                <tr>
+                    <th>Cover</th>
+                    <th>Book name</th>
+                    <th>Price</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in wishlistItems)
+                {
+                    <tr>
+                        <td>
+                            <img src="@item.ImageUrl" 
+                                 style="width: 135px;height: 200px;" 
+                                 onerror="this.onerror=null;this.src='/Content/Images/default_c.jpg';" />
+                        </td>
+                        <td>@item.BookName</td>
+                        <td>@item.Price.ToString("C")</td>
+                        <td>
+                            <div class="hstack gap-2">
+                                <button class="btn btn-link" @onclick="@(() => MoveToShoppingCartAsync(item.ShoppingCartItemId))">
+                                    Move to shopping cart
+                                </button>
+                                <div class="vr"></div>
+                                <button class="btn btn-link" @onclick="@(async () => {
+                                    if (await JSRuntime.InvokeAsync<bool>(
+                                        "confirm", "Are you sure you want to remove this item from your wishlist?"))
+                                    {
+                                        await RemoveFromWishlistAsync(item.ShoppingCartItemId);
+                                    }
+                                })">
+                                    Remove
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <button class="btn" @onclick="MoveAllItemsToShoppingCartAsync">
+            Move all items to shopping cart
+        </button>
+    }
+</div>
+
+@code {
+    private bool isEmptyWishlist = true;
+    private List<WishlistItemViewModel> wishlistItems = new List<WishlistItemViewModel>();
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadWishlistAsync();
+    }
+
+    private async Task LoadWishlistAsync()
+    {
+        try
+        {
+            // Check if ShoppingCartService is available
+            if (ShoppingCartService == null)
+            {
+                isEmptyWishlist = true;
+                return;
+            }
+
+            var correlationId = GetShoppingCartCorrelationId();
+            var shoppingCart = await ShoppingCartService.GetShoppingCartAsync(correlationId);
+            
+            if (shoppingCart == null)
+            {
+                isEmptyWishlist = true;
+                return;
+            }
+
+            var wishlistItemsList = shoppingCart.GetWishListItems().ToList();
+            
+            if (!wishlistItemsList.Any())
+            {
+                isEmptyWishlist = true;
+            }
+            else
+            {
+                isEmptyWishlist = false;
+                
+                wishlistItems = wishlistItemsList.Select(x => new WishlistItemViewModel
+                {
+                    ShoppingCartItemId = x.Id,
+                    BookName = x.Book.Name,
+                    ImageUrl = x.Book.CoverImageUrl,
+                    Price = x.Book.Price
+                }).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "An error occurred while loading wishlist");
+            ShowError("An error occurred while loading your wishlist. Please try again.");
+        }
+    }
+
+    private async Task MoveToShoppingCartAsync(int shoppingCartItemId)
+    {
+        try
+        {
+            var correlationId = GetShoppingCartCorrelationId();
+            var dto = new MoveWishlistItemToShoppingCartDto(correlationId, shoppingCartItemId);
+            
+            await ShoppingCartService.MoveWishlistItemToShoppingCartAsync(dto);
+            
+            ShowSuccess("Item moved to shopping cart");
+            await LoadWishlistAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error moving item to shopping cart");
+            ShowError("An error occurred while moving the item to shopping cart. Please try again.");
+        }
+    }
+
+    private async Task MoveAllItemsToShoppingCartAsync()
+    {
+        try
+        {
+            var correlationId = GetShoppingCartCorrelationId();
+            var dto = new MoveAllWishlistItemsToShoppingCartDto(correlationId);
+            
+            await ShoppingCartService.MoveAllWishlistItemsToShoppingCartAsync(dto);
+            
+            ShowSuccess("All items moved to shopping cart");
+            await LoadWishlistAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error moving all items to shopping cart");
+            ShowError("An error occurred while moving items to shopping cart. Please try again.");
+        }
+    }
+
+    private async Task RemoveFromWishlistAsync(int shoppingCartItemId)
+    {
+        try
+        {
+            var correlationId = GetShoppingCartCorrelationId();
+            var dto = new DeleteShoppingCartItemDto(correlationId, shoppingCartItemId);
+            
+            await ShoppingCartService.DeleteShoppingCartItemAsync(dto);
+            
+            ShowSuccess("Item removed from wishlist");
+            await LoadWishlistAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error removing item from wishlist");
+            ShowError("An error occurred while removing the item from wishlist. Please try again.");
+        }
+    }
+
+    private string GetShoppingCartCorrelationId()
+    {
+        // This would need to be implemented based on how your Blazor app handles shopping cart correlation IDs
+        // For now, returning a placeholder implementation
+        var httpContextAccessor = new HttpContextAccessor();
+        var httpContext = httpContextAccessor.HttpContext;
+        
+        if (httpContext != null && httpContext.Session != null)
+        {
+            var correlationId = httpContext.Session.GetString("ShoppingCartCorrelationId");
+            if (!string.IsNullOrEmpty(correlationId))
+            {
+                return correlationId;
+            }
+        }
+        
+        // Fallback to a cookie-based approach or user authentication ID
+        return Guid.NewGuid().ToString();
+    }
+
+    private void ShowSuccess(string message)
+    {
+        // This would be implemented based on how your Blazor app shows success messages
+        // Could use a toast notification service or other UI feedback mechanism
+    }
+
+    private void ShowError(string message)
+    {
+        // This would be implemented based on how your Blazor app shows error messages
+        // Could use a toast notification service or other UI feedback mechanism
+    }
+
+    private class WishlistItemViewModel
+    {
+        public int ShoppingCartItemId { get; set; }
+        public string BookName { get; set; }
+        public string ImageUrl { get; set; }
+        public decimal Price { get; set; }
+    }
+}

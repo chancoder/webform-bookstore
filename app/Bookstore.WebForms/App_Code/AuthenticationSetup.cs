@@ -4,12 +4,12 @@ using Autofac;
 using Autofac.Integration.Owin;
 using Bookstore.Data;
 using Bookstore.Domain.Customers;
-
-using Microsoft.Owin.Security;
-using Microsoft.Owin.Security.Cookies;
-using Microsoft.Owin.Security.OpenIdConnect;
 using Owin;
 using System.Web;
+using Microsoft.AspNetCore.Authentication.Cookies;
+
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
 
 namespace Bookstore.WebForms
 {

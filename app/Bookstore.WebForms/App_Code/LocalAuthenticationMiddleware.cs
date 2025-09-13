@@ -1,9 +1,11 @@
 using System;
-using Microsoft.Owin;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using System.Web;
 using Bookstore.Domain.Customers;
+using Microsoft.AspNetCore.Owin;
+using Microsoft.Owin;
+
 
 namespace Bookstore.WebForms
 {
@@ -21,26 +23,26 @@ namespace Bookstore.WebForms
         public override async Task Invoke(IOwinContext context)
         {
             var path = context.Request.Path.Value != null ? context.Request.Path.Value.ToLower() : null;
-            
+
             // Handle logout requests first
             if (path == "/login.aspx" && context.Request.Query["action"] == "logout")
             {
                 HandleLogout(context);
                 return;
             }
-            
+
             // Check for existing authentication before handling login
             if (HttpContext.Current != null && HttpContext.Current.Request.Cookies["LocalAuthentication"] != null)
             {
                 CreateClaimsPrincipal(context);
                 await SaveCustomerDetailsAsync();
             }
-            
+
             // Handle login requests - but only if not already authenticated
             if (path == "/login.aspx" && context.Request.Query["action"] != "logout")
             {
                 // If already authenticated, redirect to return URL or default
-                if (HttpContext.Current != null && HttpContext.Current.User != null && 
+                if (HttpContext.Current != null && HttpContext.Current.User != null &&
                     HttpContext.Current.User.Identity != null && HttpContext.Current.User.Identity.IsAuthenticated)
                 {
                     var returnUrl = context.Request.Query["ReturnUrl"];
@@ -77,13 +79,13 @@ namespace Bookstore.WebForms
                 // Get return URL from query string
                 var returnUrl = context.Request.Query["ReturnUrl"];
                 var redirectUrl = !string.IsNullOrEmpty(returnUrl) ? returnUrl : "/Default.aspx";
-                
+
                 // Ensure we don't redirect to login page to prevent loops
                 if (redirectUrl.ToLower().Contains("/login.aspx"))
                 {
                     redirectUrl = "/Default.aspx";
                 }
-                
+
                 context.Response.Redirect(redirectUrl);
             }
             catch (Exception ex)
@@ -156,7 +158,7 @@ namespace Bookstore.WebForms
             var claim = identity.FindFirst(claimType);
             if (claim != null)
                 return claim.Value;
-            
+
             var fallbackClaim = identity.FindFirst(c => c.Type.Contains(claimType));
             return fallbackClaim != null ? fallbackClaim.Value : null;
         }
